@@ -1,12 +1,22 @@
 # L0 in Lean
 
-A Lean 4 formalization of the [L0 formal language specification](design.md): a formally typed, multi-sorted, explicitly elaborated logical language with a certificate-checking kernel (design.md Specification 0.1).
+A Lean 4 formalization of the [L0 formal language specification](design.md): a formally typed, multi-sorted, explicitly elaborated logical language with a certificate-checking kernel (design.md Specification 0.1), extended across the L0-FOUNDATION specification chain in `design.md` from higher-order logic and verified collection through the machine, algebra, verification engine, and program semantics.
 
 Central principle (design.md): every accepted mathematical claim must have an explicit, auditable, independently verifiable justification, and every claimed computational advantage must have an explicit resource bound.
 
 ## Scope
 
-This repository formalizes the foundational layer that design.md section 16 identifies as the first specification to build (L0-FOUNDATION-001, Formal Foundations and Meta-Theory): the grammar and abstract syntax, the type universe and formation rules, the semantics of the three initial logical subsystems, the inference-rule registry, the certificate calculus, the axiom governance, the diagnostic registry, the kernel checking procedure, and the soundness obligations. Later specification phases (the complexity-space machine, collect, multi-level verification, frontends, program semantics, completeness) are not formalized here.
+The repository formalizes, in dependency order:
+
+1. L0-FOUNDATION-001 (Specification 0.1): the grammar and abstract syntax, the type universe and formation rules, the semantics of the three initial logical subsystems, the inference-rule registry, the certificate calculus, the axiom governance, the diagnostic registry, the kernel checking procedure, and the soundness obligations.
+2. L0-FOUNDATION-002: the higher-order layer (typed lambda terms, quantifiers, extensionality as data, semantics profiles, logical isolation) and the search, collection, report, and verified-generation subsystem.
+3. L0-FOUNDATION-003: the Lossless Semantic Tree — source snapshots, spans, the token tape with trivia, exact reconstruction, error-recovery trees, partial parsing, annotations, semantic graphs, incremental updates, and canonical serialization with hashing.
+4. L0-FOUNDATION-004/005: algebraic foundations (universes, signatures, theories, structures with law witnesses, relations, morphisms, constructions, partial operations), the symbolic expression and transformation layer, and the algebraic core calculus with its verification kernel.
+5. L0-FOUNDATION-006 (and the complexity-space continuation): the computational model with declared primitive cost contracts, exact charging, certified complexity claims, and the six-axis complexity profile with regional classification.
+6. L0-FOUNDATION-007/008/009: the abstract machine, its transition semantics and fault taxonomy, and the formal ISA with field-level encoding and instruction semantics.
+7. L0-FOUNDATION-010/011: the capability-based memory-safety model and the runtime, ABI, and program lifecycle.
+8. L0-FOUNDATION-016 through 019: the verification engine's obligation ledger and verdicts, state-space exploration with counterexamples, the SAT decision procedure with the external-solver trust boundary, and the certificate envelope with its checking pipeline and kernel TCB obligations.
+9. L0-FOUNDATION-021 through 026: model adequacy and target correspondence, the multi-level verification lattice, adapter and translation boundaries, the operational semantics of an imperative core, specification coverage with behavioral closure, and the ownership-typed state and dependency model.
 
 ## Build
 
@@ -24,6 +34,8 @@ Exit codes follow standards.md 50.1: 0 success, 1 failed expectations or rejecte
 
 ## Components
 
+### Foundation (L0-FOUNDATION-001)
+
 | Module | Content | design.md |
 | --- | --- | --- |
 | `L0/Basic.lean` | Shared foundation: identifiers, sorts, types, terms, contexts, logical systems, certificates, rule registry, derivability calculus, diagnostics, statuses, axiom metadata, declarations, environments | 2-10 |
@@ -39,6 +51,34 @@ Exit codes follow standards.md 50.1: 0 success, 1 failed expectations or rejecte
 | `L0/Stdlib.lean` | Standard-library trust classification (five classes, no sixth) and module identity | 11 |
 | `L0/Tests.lean` | The five regression suites of design.md 13 plus adversarial certificates and the INV-01..INV-12 checks | 12, 13 |
 
+### Specification chain (L0-FOUNDATION-002..026)
+
+| Module | Content | design.md |
+| --- | --- | --- |
+| `L0/HigherOrder.lean` | Higher-order types and terms, substitution, quantifiers, extensionality as data, semantics profiles, logical-isolation bridges | FOUNDATION-002 2.1-2.9 |
+| `L0/Search.lean` | Search domains, sources, strategies, the collect construct, its step semantics, member evidence, verifier trust, deduplication | FOUNDATION-002 3.1-6.3 |
+| `L0/Report.lean` | Search reports with counter invariants, evidence-based coverage, ResourceUsage, completeness certificates | FOUNDATION-002 7.1-8.3 |
+| `L0/Generate.lean` | Materialized vs symbolic collections, the generation gate, generation reports, repair proposals, trust boundary | FOUNDATION-002 9.1-15 |
+| `L0/LST.lean` | The Lossless Semantic Tree core: spans, token tape, trivia, error-recovery trees, partial parsing, full-fidelity invariant | FOUNDATION-003 1-5.5 |
+| `L0/LSTSem.lean` | Annotations, semantic graphs, identity rules, incremental updates, storage interface, canonical serialization and hashing | FOUNDATION-003 6.x |
+| `L0/Algebra.lean` | Universes, signatures, theories, structures with law witnesses, relations, equality notions, morphisms, constructions, partial operations | FOUNDATION-004 1-9 |
+| `L0/Expr.lean` | Symbolic terms, exact arithmetic, rewrite rules, computation certificates with replay verification, equation systems, cost records | FOUNDATION-004 8, 10-16 |
+| `L0/CoreCalc.lean` | The algebraic core calculus: typing, the reduction registry, normalization, and the reduction-certificate kernel | FOUNDATION-005 |
+| `L0/Complexity.lean` | Cost bounds, primitive cost contracts, exact charging, resource meters, complexity claims, the six-axis profile and regions | FOUNDATION-006 + continuation |
+| `L0/Machine.lean` | The abstract machine: state, deterministic transitions, fault taxonomy, halt/trap, fuel-bounded runs | FOUNDATION-007 |
+| `L0/ISA.lean` | The formal ISA: instructions, operands, addressing, field encoding/decoding, instruction semantics | FOUNDATION-008/009 |
+| `L0/Memory.lean` | Capability-based memory safety: allocation identity, bounds, permissions, initialization, faults | FOUNDATION-010 |
+| `L0/Runtime.lean` | Program lifecycle, deterministic scheduling, ABI contracts, foreign error conversion | FOUNDATION-011 |
+| `L0/Verify.lean` | Verification engine: targets, adapters, the obligation ledger, verdicts, engine-kernel trust separation | FOUNDATION-016 |
+| `L0/Explore.lean` | Transition systems, fuel-bounded exploration, counterexample traces, safety claims | FOUNDATION-017 |
+| `L0/SmT.lean` | CNF formulas, the DPLL-style decision procedure, witness checking, the external-solver trust boundary | FOUNDATION-018 |
+| `L0/CertKernel.lean` | Certificate envelopes, the checking pipeline, kernel soundness obligations, role separation | FOUNDATION-019/020 |
+| `L0/SemModel.lean` | Model adequacy, target correspondence, the verification-level lattice, refinement links, composition | FOUNDATION-021/022 |
+| `L0/Adapters.lean` | Frontend adapters, translation steps and chains, provenance, the representation boundary | FOUNDATION-023 |
+| `L0/ProgSem.lean` | Small-step operational semantics of an imperative core, big-step expression evaluation, the store contract | FOUNDATION-024 |
+| `L0/Coverage.lean` | The coverage matrix, honest completeness classification, behavioral-closure claims | FOUNDATION-025 |
+| `L0/StateMem.lean` | Ownership-typed state, the permission lattice, ownership transfer, borrowing, dependency graphs | FOUNDATION-026 |
+
 Every module carries a CEP&CC file header (see `docs/standards-adaptation.md`) and a component document under `docs/` following `doc standard.md`.
 
 ## Proofs
@@ -48,8 +88,9 @@ The derivability calculus `Deriv` (design.md 4) is the reference semantics of ke
 - `Rules.apply_sound`: a successful registered rule application over derivable premises yields a derivable conclusion (design.md 8.4 at rule level).
 - `Soundness.check_deterministic` and `Soundness.checkStep_deterministic`: the kernel decision is a pure function of its inputs (design.md 8.5).
 - `Stdlib.classify_total`: the trust classifier produces exactly the five classes of design.md 11.
+- Across the specification chain: typing determinism (higher-order and calculus layers), counter monotonicity and partition identities (collection, reports, generation), span ordering and parse invariants (LST), witness-completeness of algebraic structures, verifier determinism and exact charging (expressions, complexity, machine, ISA), memory-safety rejection cases, lifecycle and scheduler legality, solver determinism and the external-witness check, TCB honesty (blocked while obligations are open), adequacy-gated model claims, no-link-no-lifting composition, and the ownership single-owner invariant.
 
-The certificate-level soundness composition and the model-level reading of design.md 8.4 are tracked obligations; see `docs/Soundness.md` (Known Limitations) and ticket CEP-0002. The design.md 14 status table marks the kernel semantics as pending formalization; this repository is the formalization work in progress.
+Where a general theorem needs machinery beyond Lean core at 0.1, the module states the invariant as a runtime checker plus representative-case proofs, following the honest-obligation pattern; each such case is listed in the module's Known Limitations.
 
 ## Verification identity
 
@@ -67,7 +108,3 @@ L0/                  Lean modules (one component each)
 docs/                component documents per doc standard.md
 .github/workflows/   CI: build, self-test, documentation-sync, lint greps
 ```
-
-## License and provenance
-
-Specification documents originate from the compilecomp/L0 repository. The Lean formalization in this repository was produced against design.md Specification 0.1 with the foundational decisions locked (custom multi-sorted logic, no implicitness, explicit proof certificates, strict axiom governance).
