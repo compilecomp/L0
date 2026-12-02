@@ -44566,3 +44566,7733 @@ When an implementation is analyzed, its observable behavior must be connected to
 When a claim is certified, the evidence must be independently checked and bound to the exact protocol version, model, property, and assumptions.
 
 **The governing rule is: no protocol may be certified correct merely because its individual components appear correct. The complete interaction contract must be established, and its evidence must be independently verified.**
+
+# L0-FOUNDATION-032: Security Semantics, Threat Models, Information Flow, and Noninterference Verification
+
+**Status:** Research Specification  
+**Layer:** L0 Foundation  
+**Category:** Security Semantics and Verification  
+**Dependencies:** FOUNDATION-001 through FOUNDATION-031, particularly 001, 003, 010, 016, 017, 019, 020, 021, 022, 024, 026, 027, 029, 030, and 031.
+
+---
+
+# 1. Purpose
+
+This specification defines L0's formal security architecture.
+
+Its purpose is to establish how L0 represents, analyzes, verifies, and certifies security properties across programs, machines, protocols, and distributed systems.
+
+Security verification must cover more than identifying known vulnerabilities.
+
+L0 must be capable of determining whether a system:
+
+- Protects confidential information.
+- Enforces authorization correctly.
+- Preserves integrity.
+- Maintains isolation between security domains.
+- Prevents unauthorized information flows.
+- Resists specified adversarial behavior.
+- Enforces privilege boundaries.
+- Preserves security properties under concurrency.
+- Preserves security properties across distributed communication.
+- Avoids leaking protected information through observable behavior.
+- Maintains security guarantees during failure and recovery.
+- Satisfies explicit security policies.
+
+The central requirement is that security claims must be expressed as formal properties over a declared system model and threat model.
+
+A system cannot be certified secure without specifying what it is secure against.
+
+## 1.1 Security verification pipeline
+
+\[
+\text{Target}
+\rightarrow
+\text{Security Model}
+\rightarrow
+\text{Threat Model}
+\rightarrow
+\text{Security Policy}
+\rightarrow
+\text{Analysis}
+\rightarrow
+\text{Evidence}
+\rightarrow
+\text{Certification}
+\]
+
+Every stage must preserve identity, assumptions, scope, and provenance.
+
+## 1.2 Core design principles
+
+1. Security properties must have explicit semantics.
+2. Adversarial capabilities must be modeled explicitly.
+3. Trust boundaries must be represented in the semantic model.
+4. Confidentiality and integrity must be treated as distinct properties.
+5. Authorization must be checked at the operation and resource boundaries.
+6. Information-flow claims must account for both explicit and implicit flows.
+7. Noninterference must be defined relative to an observation model.
+8. Side-channel claims must identify the observable channels being modeled.
+9. Security properties must survive composition and refinement.
+10. Discovery and proof checking must remain separate.
+11. Security conclusions must be conditional on their declared threat model.
+12. Unknown and unsupported behavior must never be silently classified as secure.
+
+---
+
+# 2. Fundamental Security Model
+
+L0 represents a security model as:
+
+\[
+\mathcal S=
+(A,T,B,P,L,F,O,\Gamma,V)
+\]
+
+Where:
+
+| Symbol | Meaning |
+|---|---|
+| \(A\) | Protected assets |
+| \(T\) | Threat and adversary model |
+| \(B\) | Trust boundaries |
+| \(P\) | Security policies |
+| \(L\) | Security labels and classifications |
+| \(F\) | Information-flow relations |
+| \(O\) | Observable behavior |
+| \(\Gamma\) | Assumptions and environmental constraints |
+| \(V\) | Security model version |
+
+The security model must be linked to the underlying semantic model.
+
+\[
+SecurityModel\rightarrow SemanticModel\rightarrow Target
+\]
+
+A security proof over an abstract model does not automatically establish security of the actual implementation.
+
+The correspondence between them must be justified through FOUNDATION-021 and FOUNDATION-023.
+
+## 2.1 Security property categories
+
+L0 must support at least the following categories:
+
+- Confidentiality.
+- Integrity.
+- Availability.
+- Authentication.
+- Authorization.
+- Accountability.
+- Authenticity.
+- Non-repudiation, where its assumptions are meaningful.
+- Isolation.
+- Information-flow control.
+- Privacy.
+- Freshness.
+- Replay resistance.
+- Privilege separation.
+- Resource protection.
+- Fault containment.
+- Secure recovery.
+
+These properties are related but not interchangeable.
+
+For example:
+
+\[
+Confidentiality\not\Rightarrow Integrity
+\]
+
+\[
+Authentication\not\Rightarrow Authorization
+\]
+
+\[
+Encryption\not\Rightarrow Noninterference
+\]
+
+\[
+MemorySafety\not\Rightarrow Security
+\]
+
+L0 must not infer one security guarantee from another without a formal implication proof.
+
+---
+
+# 3. Protected Assets and Security Domains
+
+A security model must identify what is being protected.
+
+Define an asset:
+
+\[
+Asset=(ID,Type,Owner,Classification,IntegrityLevel,Scope)
+\]
+
+An asset may represent:
+
+- Memory regions.
+- Files.
+- Credentials.
+- Cryptographic keys.
+- User data.
+- Network messages.
+- Database records.
+- Executable code.
+- Configuration.
+- Hardware registers.
+- Persistent state.
+- System resources.
+- Protocol sessions.
+- Proof and verification artifacts.
+
+## 3.1 Asset properties
+
+Each asset may carry:
+
+- Confidentiality requirements.
+- Integrity requirements.
+- Availability requirements.
+- Ownership.
+- Authorized principals.
+- Retention constraints.
+- Lifetime constraints.
+- Permitted transformations.
+- Permitted information flows.
+
+Assets must be connected to their concrete representations.
+
+For example, a secret key may exist as:
+
+- A logical value.
+- A memory object.
+- A register value.
+- A serialized message field.
+- A persistent storage record.
+
+These representations must remain linked through provenance and semantic correspondence.
+
+## 3.2 Security domains
+
+A security domain is a collection of components, resources, and operations governed by a common security policy.
+
+\[
+Domain=(ID,Assets,Principals,Policy,Boundary)
+\]
+
+Examples include:
+
+- User process.
+- Kernel.
+- Privileged service.
+- Secure enclave.
+- Network zone.
+- Tenant.
+- Database security domain.
+- Hardware privilege domain.
+
+Domains may be nested or overlapping.
+
+The model must explicitly define which relationships are permitted.
+
+## 3.3 Domain isolation
+
+For domains \(D_1\) and \(D_2\), isolation may require:
+
+\[
+UnauthorizedAccess(D_1,D_2)=False
+\]
+
+However, isolation does not necessarily prohibit every interaction.
+
+Permitted interactions may include:
+
+- Explicitly authorized messages.
+- Controlled shared memory.
+- Validated API calls.
+- Declared data exports.
+- Authenticated requests.
+- Approved declassification.
+
+The exact permitted interaction model must be specified.
+
+---
+
+# 4. Threat Models and Adversarial Semantics
+
+A threat model describes the adversary against which a security property is claimed.
+
+Define:
+
+\[
+ThreatModel=
+(Capabilities,Knowledge,Control,Resources,Goals,Limits)
+\]
+
+Where:
+
+- `Capabilities`: operations available to the adversary.
+- `Knowledge`: information observable or known to the adversary.
+- `Control`: system components or inputs the adversary can influence.
+- `Resources`: computational and physical resources.
+- `Goals`: objectives the adversary attempts to achieve.
+- `Limits`: explicitly excluded capabilities.
+
+## 4.1 Adversary classes
+
+L0 should support several adversary classes.
+
+### External adversary
+
+An actor without authorized internal access.
+
+Potential capabilities:
+
+- Send arbitrary inputs.
+- Connect to exposed interfaces.
+- Observe public outputs.
+- Manipulate permitted network conditions.
+- Attempt authentication and authorization failures.
+
+### Authenticated adversary
+
+An actor with valid identity credentials but limited permissions.
+
+Potential capabilities:
+
+- Invoke permitted interfaces.
+- Attempt privilege escalation.
+- Exploit cross-user access.
+- Manipulate owned resources.
+- Abuse valid protocol operations.
+
+### Malicious insider
+
+An actor with legitimate internal access who attempts to exceed permitted authority.
+
+Potential capabilities:
+
+- Access authorized internal interfaces.
+- Manipulate permitted data.
+- Abuse administrative functionality.
+- Attempt unauthorized information disclosure.
+
+### Compromised component
+
+A component that no longer follows its declared contract.
+
+Potential capabilities:
+
+- Produce arbitrary outputs.
+- Violate message schemas.
+- Return malicious values.
+- Ignore security checks.
+- Send unauthorized messages.
+
+### Byzantine participant
+
+A participant that may behave arbitrarily within the declared model.
+
+This integrates with FOUNDATION-030.
+
+### Physical adversary
+
+An actor with specified physical access or hardware observation capabilities.
+
+Potential capabilities may include:
+
+- Physical memory observation.
+- Power consumption observation.
+- Electromagnetic observation.
+- Fault injection.
+- Timing measurement.
+- Device manipulation.
+
+These capabilities must not be assumed merely because a physical attack is conceivable.
+
+## 4.2 Adversary composition
+
+A threat model may contain multiple adversaries.
+
+\[
+T=\{t_1,t_2,\ldots,t_n\}
+\]
+
+The model must specify whether they:
+
+- Operate independently.
+- Share information.
+- Coordinate actions.
+- Collude.
+- Control common infrastructure.
+- Have different trust levels.
+
+Security guarantees against independent adversaries do not automatically establish guarantees against colluding adversaries.
+
+## 4.3 Adversarial transition semantics
+
+An adversary must be modeled as an actor with explicitly permitted actions.
+
+\[
+\delta_{adv}\subseteq S\times A_{adv}\times S
+\]
+
+The verifier must distinguish:
+
+- Actions the adversary can perform.
+- Actions the adversary can attempt but not complete.
+- Actions prevented by the security model.
+- Actions outside the threat model.
+
+A security proof must cover every adversarial behavior permitted by its threat model.
+
+## 4.4 Threat-model completeness
+
+L0 must not treat a threat model as complete merely because it lists several attack categories.
+
+A threat-model report must disclose:
+
+- Covered attack surfaces.
+- Covered actors.
+- Assumed trust relationships.
+- Excluded capabilities.
+- Unmodeled components.
+- Physical assumptions.
+- Cryptographic assumptions.
+- Environmental assumptions.
+- Known abstraction gaps.
+
+The term `ThreatModelComplete` must only be used relative to a declared scope and coverage criterion.
+
+---
+
+# 5. Security Principals, Identity, and Authority
+
+A principal represents an entity whose actions are subject to security policy.
+
+\[
+Principal=(ID,Identity,Credentials,Roles,Attributes,Authority)
+\]
+
+Principals may include:
+
+- Users.
+- Processes.
+- Services.
+- Devices.
+- Organizations.
+- Distributed nodes.
+- Hardware execution domains.
+
+## 5.1 Identity
+
+Identity establishes which principal an operation is attributed to.
+
+L0 must distinguish:
+
+- Claimed identity.
+- Authenticated identity.
+- Delegated identity.
+- Impersonated identity.
+- Anonymous identity.
+- Unknown identity.
+
+A principal's claimed identity must not be treated as authenticated identity.
+
+## 5.2 Authentication
+
+Authentication establishes evidence for an identity claim.
+
+\[
+Authenticate(p,e)\rightarrow Result
+\]
+
+The authentication model must identify:
+
+- Credential type.
+- Verification procedure.
+- Trust anchors.
+- Freshness requirements.
+- Replay protections.
+- Failure behavior.
+- Credential revocation semantics.
+
+L0 can verify the formal use of an authentication mechanism without automatically proving the cryptographic security of the underlying primitive.
+
+Cryptographic assumptions must be explicit.
+
+## 5.3 Authorization
+
+Authorization determines whether an authenticated or otherwise identified principal may perform an operation.
+
+\[
+Authorize(p,a,r,c)
+\]
+
+Where:
+
+- \(p\): principal.
+- \(a\): action.
+- \(r\): resource.
+- \(c\): contextual conditions.
+
+An authorization decision must consider the applicable policy and current state.
+
+A valid identity does not imply permission.
+
+## 5.4 Authorization models
+
+L0 should support:
+
+- Discretionary Access Control.
+- Mandatory Access Control.
+- Role-Based Access Control.
+- Attribute-Based Access Control.
+- Capability-Based Access Control.
+- Relationship-Based Access Control.
+- Policy-based authorization.
+- Hybrid models.
+
+Each model requires its own semantics.
+
+### Role-Based Access Control
+
+\[
+Permission(p)=
+\bigcup_{r\in Roles(p)}Permissions(r)
+\]
+
+Additional constraints may restrict role activation or separation of duties.
+
+### Attribute-Based Access Control
+
+\[
+Decision=Policy(Subject,Resource,Action,Environment)
+\]
+
+The policy language must have explicit evaluation semantics.
+
+### Capability-Based Authorization
+
+Authority is represented by an unforgeable capability.
+
+This integrates with FOUNDATION-010.
+
+\[
+Capability=(Object,Permissions,Bounds,Identity,Validity)
+\]
+
+The model must account for capability derivation, revocation, delegation, ownership, and lifetime.
+
+## 5.5 Complete mediation
+
+Every security-sensitive operation must pass through the required authorization boundary.
+
+L0 must detect:
+
+- Authorization checks performed only during initialization.
+- Checks omitted on alternate execution paths.
+- Time-of-check/time-of-use gaps.
+- Indirect access paths.
+- Unauthorized aliases.
+- Inconsistent checks across interfaces.
+
+Authorization must be tied to the actual operation and resource state.
+
+---
+
+# 6. Security Labels and Information Classification
+
+Information-flow verification requires a formal classification system.
+
+Define a security label:
+
+\[
+Label=(Confidentiality,Integrity,Compartments,Provenance)
+\]
+
+A label may contain multiple dimensions.
+
+## 6.1 Confidentiality lattice
+
+A confidentiality lattice defines permitted information-flow relationships.
+
+For labels \(l_1,l_2\):
+
+\[
+l_1\sqsubseteq_C l_2
+\]
+
+means that \(l_2\) is at least as restrictive as \(l_1\), according to the declared lattice ordering.
+
+Example classification levels:
+
+- Public.
+- Internal.
+- Confidential.
+- Restricted.
+- Secret.
+
+These are illustrative labels, not universal meanings.
+
+The ordering and compartment rules must be defined by the policy.
+
+## 6.2 Integrity lattice
+
+Integrity classification represents trustworthiness rather than secrecy.
+
+\[
+l_1\sqsubseteq_I l_2
+\]
+
+must have a separately declared ordering.
+
+Example levels:
+
+- Untrusted.
+- Validated.
+- Authenticated.
+- Trusted.
+- System-critical.
+
+Confidentiality and integrity must not be collapsed into one scalar classification.
+
+## 6.3 Product lattices
+
+L0 should support combined security labels:
+
+\[
+L=L_C\times L_I
+\]
+
+This permits a value to be:
+
+- Highly confidential but untrusted.
+- Public but highly trusted.
+- Confidential and trusted.
+- Public and untrusted.
+
+The security policy must define how each dimension propagates.
+
+## 6.4 Compartment labels
+
+Some systems require category-based restrictions.
+
+For example, two secrets may have the same classification level but belong to different compartments.
+
+The model must support:
+
+- Compartment membership.
+- Compartment inheritance.
+- Explicit cross-compartment authorization.
+- Compartment declassification.
+
+## 6.5 Label propagation
+
+Information labels must propagate through semantic operations.
+
+For a computation:
+
+\[
+y=f(x_1,\ldots,x_n)
+\]
+
+the output label must be derived according to the declared information-flow policy.
+
+A basic confidentiality propagation rule is:
+
+\[
+Label_C(y)\succeq
+\bigvee_i Label_C(x_i)
+\]
+
+This is a conservative rule, not a universal requirement for every semantic operation.
+
+Explicit declassification may permit controlled lowering.
+
+Integrity propagation must be defined separately. An operation consuming untrusted input cannot automatically produce trusted output.
+
+---
+
+# 7. Information-Flow Semantics
+
+Information-flow verification determines whether information can influence locations, outputs, or behaviors where that influence is forbidden.
+
+L0 must support both explicit and implicit information flows.
+
+## 7.1 Explicit information flow
+
+An explicit flow occurs when information is directly transferred.
+
+Example:
+
+```text
+public_output := secret_value
+```
+
+The flow relation is:
+
+\[
+secret\rightarrow public\_output
+\]
+
+If the policy prohibits this flow, the assignment violates the policy.
+
+## 7.2 Implicit information flow
+
+An implicit flow occurs when information influences control flow.
+
+Example:
+
+```text
+if secret_value:
+    public_output := 1
+else:
+    public_output := 0
+```
+
+The secret is not directly copied, but it determines the public result.
+
+L0 must track dependencies through:
+
+- Conditional branches.
+- Loops.
+- Early returns.
+- Exceptions.
+- Pattern matching.
+- Indirect control flow.
+- Memory access decisions.
+- Function selection.
+
+## 7.3 Program-counter labels
+
+L0 should model the security label of control context.
+
+Let:
+
+\[
+PCLabel
+\]
+
+represent the information influencing the current control path.
+
+Within a branch controlled by a secret condition:
+
+\[
+PCLabel'=PCLabel\sqcup Label(condition)
+\]
+
+Writes performed under that control context must account for the resulting label.
+
+The precise rules must be defined for the selected language semantics.
+
+## 7.4 Dependency relations
+
+L0 must distinguish:
+
+- Data dependency.
+- Control dependency.
+- Address dependency.
+- Timing dependency.
+- Resource dependency.
+- Exception dependency.
+- Output dependency.
+- Cross-thread dependency.
+- Cross-process dependency.
+- Cross-node dependency.
+
+A simple assignment graph is insufficient for complete information-flow verification.
+
+## 7.5 Sanitization and validation
+
+Untrusted information may be transformed before use.
+
+L0 must distinguish:
+
+- Parsing.
+- Validation.
+- Sanitization.
+- Encoding.
+- Escaping.
+- Canonicalization.
+- Authentication.
+- Integrity verification.
+- Declassification.
+
+These operations do not have interchangeable semantics.
+
+A value being syntactically valid does not make it trusted.
+
+A value being escaped does not make it authorized.
+
+A value being authenticated does not make it confidential.
+
+Each transformation requires an explicit contract.
+
+---
+
+# 8. Noninterference
+
+Noninterference is a foundational formal security property.
+
+It expresses that changes in protected information do not produce forbidden changes in observable behavior.
+
+L0 must support noninterference as a first-class property.
+
+## 8.1 Basic definition
+
+Let a system have:
+
+- High-security inputs \(H\).
+- Low-security inputs \(L\).
+- Observable outputs \(O\).
+
+Two initial states are low-equivalent when their public portions are equal:
+
+\[
+s_1\approx_L s_2
+\]
+
+A system satisfies termination-insensitive noninterference when:
+
+\[
+s_1\approx_L s_2
+\implies
+Obs_L(Exec(s_1))=
+Obs_L(Exec(s_2))
+\]
+
+for executions under the declared execution model and assumptions.
+
+The definition must specify how nondeterministic executions are compared.
+
+A single-trace equality condition is not sufficient for every nondeterministic system.
+
+## 8.2 Trace-based noninterference
+
+For systems with multiple possible executions, L0 should support trace-based definitions.
+
+Let:
+
+\[
+Traces(s)
+\]
+
+be the set of permitted execution traces from state \(s\).
+
+A trace-based property may require:
+
+\[
+s_1\approx_L s_2
+\implies
+Obs_L(Traces(s_1))=
+Obs_L(Traces(s_2))
+\]
+
+Alternative security policies may require trace inclusion or a relation between trace sets.
+
+The exact relation must be declared.
+
+## 8.3 Termination-sensitive noninterference
+
+Termination itself may reveal information.
+
+Example:
+
+```text
+if secret_value:
+    terminate()
+else:
+    continue()
+```
+
+A termination-sensitive property treats termination behavior as observable.
+
+L0 must distinguish:
+
+- Termination-insensitive noninterference.
+- Termination-sensitive noninterference.
+- Progress-sensitive noninterference.
+- Timing-sensitive noninterference.
+
+These properties have different strengths.
+
+## 8.4 Declassification
+
+Some systems intentionally release selected protected information.
+
+L0 must support controlled declassification.
+
+Define:
+
+\[
+Declassify(x,Policy,Authority)
+\]
+
+A declassification policy must specify:
+
+- Which information may be released.
+- Under which conditions.
+- By which authority.
+- At what point.
+- At what precision.
+- To which observers.
+- With what provenance.
+
+Declassification must not be represented as an unexplained reduction in a security label.
+
+It must produce a verifiable policy event.
+
+## 8.5 Delimited release
+
+L0 should support policies that permit release of specific functions of secret data.
+
+For example:
+
+\[
+PublicOutput=f(SecretInput)
+\]
+
+may be permitted while other information about the secret remains protected.
+
+The policy must formally identify the permitted function or equivalence relation.
+
+## 8.6 Noninterference certificates
+
+A noninterference certificate must establish:
+
+1. The low-equivalence relation.
+2. The protected and public variables.
+3. The observation function.
+4. The execution semantics.
+5. The adversarial and environmental assumptions.
+6. The permitted declassification rules.
+7. The required relation between executions.
+8. The proof of preservation.
+
+A noninterference claim without a defined observation function is incomplete.
+
+---
+
+# 9. Side-Channel Semantics
+
+Traditional information-flow analysis often focuses on values.
+
+Security-sensitive information may also influence timing, resource usage, memory access, and other observable behavior.
+
+L0 must support side-channel modeling as a distinct extension of information-flow verification.
+
+## 9.1 Observable channels
+
+Potential channels include:
+
+- Execution time.
+- Branch behavior.
+- Cache access patterns.
+- Memory access patterns.
+- Resource consumption.
+- Network traffic patterns.
+- Message sizes.
+- Message timing.
+- Power consumption.
+- Electromagnetic emissions.
+- Speculative execution effects.
+- Fault behavior.
+- Error messages.
+
+Each channel must be explicitly included in the observation model.
+
+## 9.2 Timing noninterference
+
+Let:
+
+\[
+Time(s)
+\]
+
+be the observable execution time under the declared timing model.
+
+Timing noninterference requires that protected information does not produce forbidden timing distinctions.
+
+A simplified condition is:
+
+\[
+s_1\approx_L s_2
+\implies
+Time(s_1)=Time(s_2)
+\]
+
+This equality may be too strong for practical systems.
+
+L0 should also support bounded leakage and statistical indistinguishability models where formally justified.
+
+## 9.3 Cache and memory-access leakage
+
+The verifier should be able to represent observable memory-access sequences.
+
+\[
+AccessTrace=(a_1,a_2,\ldots,a_n)
+\]
+
+A security property may require that public observers cannot distinguish traces based on protected inputs.
+
+This requires a declared memory and cache model.
+
+The existence of a constant-time source-level implementation does not automatically prove constant-time machine execution.
+
+## 9.4 Speculative execution
+
+Speculative behavior may create observable effects that are not represented by ordinary architectural execution semantics.
+
+Where speculative behavior is within scope, L0 must use an execution model that includes:
+
+- Speculative state.
+- Speculative memory accesses.
+- Rollback.
+- Cache and microarchitectural effects.
+- Observation points.
+- Relevant hardware assumptions.
+
+A proof over ordinary sequential semantics cannot certify resistance to speculative side channels.
+
+## 9.5 Statistical security properties
+
+Some side-channel properties are probabilistic.
+
+L0 must distinguish:
+
+- Exact noninterference.
+- Approximate noninterference.
+- Statistical indistinguishability.
+- Differential privacy.
+- Bounded leakage.
+- Computational indistinguishability.
+
+These require different mathematical semantics and proof systems.
+
+They must not be reduced to ordinary Boolean predicates without preserving their probabilistic meaning.
+
+---
+
+# 10. Integrity and Taint Verification
+
+Confidentiality prevents unauthorized disclosure. Integrity prevents unauthorized modification or influence.
+
+L0 must support integrity-oriented information-flow analysis.
+
+## 10.1 Integrity properties
+
+Examples include:
+
+- Untrusted input cannot directly modify protected state.
+- Only authorized principals can modify a resource.
+- Validated data is required before sensitive operations.
+- Critical configuration cannot be changed by untrusted components.
+- Security decisions depend only on trusted inputs or explicitly validated values.
+
+## 10.2 Taint model
+
+Define:
+
+\[
+Taint(x)=(Origin,Label,Transformations,TrustEvidence)
+\]
+
+Taint records:
+
+- Where information originated.
+- Its trust classification.
+- Transformations applied.
+- Validation evidence.
+- Current permitted uses.
+
+Taint propagation must follow semantic dependencies.
+
+## 10.3 Trust elevation
+
+A value may become trusted only through an operation with a valid trust contract.
+
+For example:
+
+\[
+UntrustedInput
+\xrightarrow{Validate}
+ValidatedInput
+\]
+
+But validation is only meaningful relative to a particular predicate.
+
+A value validated as syntactically correct is not automatically safe for every operation.
+
+## 10.4 Integrity violation detection
+
+L0 should detect:
+
+- Untrusted control of privileged operations.
+- Unvalidated input reaching sensitive sinks.
+- Unauthorized state modification.
+- Inconsistent validation.
+- Trust elevation without evidence.
+- Modification outside declared ownership.
+- Forged or stale integrity evidence.
+
+---
+
+# 11. Memory, Capability, and Privilege Security
+
+Security verification must integrate directly with FOUNDATION-010 and FOUNDATION-026.
+
+## 11.1 Memory access authority
+
+Every protected memory operation must be justified by:
+
+- Valid object identity.
+- Valid lifetime.
+- Correct bounds.
+- Required permissions.
+- Correct ownership or borrowing conditions.
+- Applicable security policy.
+
+The capability model remains:
+
+\[
+Cap=(ASID,id,g,lo,hi,pos,Perm,Loan)
+\]
+
+A numeric address alone does not establish authority.
+
+## 11.2 Privilege domains
+
+L0 must represent privilege transitions, including:
+
+- User to kernel.
+- Unprivileged to privileged service.
+- Process to operating system.
+- Guest to hypervisor.
+- Application to hardware security domain.
+
+A privilege transition must have explicit entry conditions, permitted operations, state preservation requirements, and return behavior.
+
+## 11.3 Privilege escalation
+
+A privilege escalation occurs when an actor obtains authority beyond its permitted policy.
+
+The verifier must identify:
+
+- Initial authority.
+- Transition path.
+- Acquired authority.
+- Violated policy.
+- Relevant preconditions and environmental assumptions.
+
+Both direct and indirect escalation paths must be considered.
+
+## 11.4 Capability security
+
+L0 must verify:
+
+- Capability creation.
+- Capability derivation.
+- Capability attenuation.
+- Capability delegation.
+- Capability transfer.
+- Capability revocation.
+- Capability expiration.
+- Capability isolation.
+- Capability ownership.
+
+Authority must not appear through an unmodeled transformation.
+
+## 11.5 Privilege separation
+
+A system may divide sensitive operations among components.
+
+L0 must verify whether the separation is real and preserved.
+
+This includes checking whether:
+
+- Components have excessive authority.
+- Privileged interfaces expose unintended operations.
+- Shared state bypasses the intended boundary.
+- Delegation is broader than required.
+- A compromised component can control unrelated security domains.
+
+---
+
+# 12. Authentication, Cryptographic, and Key-Management Semantics
+
+L0 must support formal reasoning about cryptographic protocols and their integration into system security.
+
+## 12.1 Cryptographic operations
+
+Cryptographic operations must have explicit abstract and implementation semantics.
+
+Examples:
+
+- Encryption.
+- Decryption.
+- Hashing.
+- Message authentication.
+- Digital signatures.
+- Key derivation.
+- Random generation.
+- Key agreement.
+- Secure comparison.
+
+A cryptographic function's mathematical definition is not equivalent to a proof of its practical security.
+
+## 12.2 Cryptographic assumptions
+
+A security claim may depend on assumptions such as:
+
+- Collision resistance.
+- One-wayness.
+- Pseudorandomness.
+- Indistinguishability under chosen-plaintext attack.
+- Unforgeability.
+- Hardness of a mathematical problem.
+- Secure randomness.
+- Correct key generation.
+- Secure implementation.
+
+These assumptions must be explicit dependencies.
+
+## 12.3 Key lifecycle
+
+A key lifecycle model should include:
+
+\[
+Generated\rightarrow Stored\rightarrow Used\rightarrow Rotated\rightarrow Revoked\rightarrow Destroyed
+\]
+
+Additional states may be required.
+
+L0 must verify:
+
+- Key access restrictions.
+- Key derivation rules.
+- Key separation.
+- Rotation requirements.
+- Revocation behavior.
+- Persistence constraints.
+- Memory exposure.
+- Destruction guarantees.
+
+Logical deletion does not automatically establish physical erasure.
+
+## 12.4 Cryptographic protocol verification
+
+Cryptographic protocol verification must combine:
+
+- Protocol state-machine semantics from FOUNDATION-031.
+- Message and adversary semantics from FOUNDATION-030.
+- Information-flow semantics from this specification.
+- Explicit cryptographic assumptions.
+
+L0 must distinguish a protocol-level proof from a computational cryptographic security proof.
+
+---
+
+# 13. Availability and Resource Security
+
+Availability is a security property concerning the ability of authorized users to obtain required services.
+
+It is not identical to ordinary performance.
+
+## 13.1 Availability contracts
+
+A service may define:
+
+\[
+Request(p)\rightarrow Eventually(Response(p))
+\]
+
+under specified assumptions.
+
+A stronger bounded property may require:
+
+\[
+Request(p)\rightarrow Response(p)\ within\ \Delta t
+\]
+
+The model must specify the relevant failure and load conditions.
+
+## 13.2 Resource exhaustion
+
+L0 should analyze:
+
+- Memory exhaustion.
+- CPU exhaustion.
+- Thread exhaustion.
+- File descriptor exhaustion.
+- Connection exhaustion.
+- Queue exhaustion.
+- Storage exhaustion.
+- Lock contention.
+- Unbounded retries.
+- Excessive allocation.
+- Algorithmic complexity attacks.
+
+## 13.3 Resource isolation
+
+A malicious or overloaded tenant must not consume resources beyond its authorized allocation when the policy requires isolation.
+
+Define:
+
+\[
+Usage(p,r)\leq Quota(p,r)
+\]
+
+The quota model must specify measurement units, enforcement points, and exceptional conditions.
+
+## 13.4 Denial-of-service reasoning
+
+L0 must distinguish:
+
+- Unavoidable resource demand.
+- Excessive but legitimate workload.
+- Adversarial resource consumption.
+- Implementation inefficiency.
+- Missing rate limits.
+- Resource isolation failure.
+
+Availability claims must include their workload and adversary assumptions.
+
+---
+
+# 14. Security Under Concurrency and Distribution
+
+Security guarantees must remain valid when execution is concurrent or distributed.
+
+## 14.1 Shared-memory concurrency
+
+FOUNDATION-029 provides the underlying concurrency semantics.
+
+L0 must verify:
+
+- Race-free authorization.
+- Atomic security-sensitive state changes.
+- Correct lock and ownership behavior.
+- Safe privilege transitions.
+- Absence of authorization time-of-check/time-of-use vulnerabilities.
+- Consistent access-control state.
+- Secure concurrent revocation.
+
+A correct sequential authorization check may become unsafe when the checked state changes before the protected operation.
+
+## 14.2 Distributed security
+
+FOUNDATION-030 provides distributed semantics.
+
+L0 must account for:
+
+- Identity across nodes.
+- Distributed trust boundaries.
+- Authentication between services.
+- Message authenticity.
+- Replay protection.
+- Credential revocation.
+- Distributed authorization.
+- Session consistency.
+- Replicated policy state.
+- Partial failure.
+- Byzantine participants.
+
+A local security proof does not automatically establish a distributed security guarantee.
+
+## 14.3 Security policy consistency
+
+Distributed components may use different policy versions or stale authorization data.
+
+L0 must model:
+
+- Policy propagation.
+- Policy update ordering.
+- Cache invalidation.
+- Revocation propagation.
+- Concurrent policy changes.
+- Fail-open and fail-closed behavior.
+
+The system's security guarantees must be evaluated against the actual consistency model.
+
+## 14.4 Secure failure behavior
+
+Failure paths must not bypass security controls.
+
+L0 must verify that:
+
+- Failed authentication does not grant partial authority.
+- Recovery does not restore revoked permissions.
+- Timeouts do not silently authorize operations.
+- Partial transactions do not expose protected state.
+- Failover does not weaken authorization.
+- Error handling does not disclose prohibited information.
+
+---
+
+# 15. Security Policy Language
+
+L0 requires a formal representation of security policies.
+
+Define:
+
+\[
+Policy=(ID,Subjects,Objects,Actions,Conditions,Decisions,Effects)
+\]
+
+A policy determines whether an operation is permitted under a specified context.
+
+## 15.1 Policy decisions
+
+Possible decisions include:
+
+- Permit.
+- Deny.
+- Require additional evidence.
+- Require elevated authentication.
+- Defer.
+- Unknown.
+- Unsupported.
+
+Unknown must not be treated as Permit.
+
+## 15.2 Policy composition
+
+Multiple policies may apply to one operation.
+
+L0 must define their composition semantics.
+
+Possible strategies:
+
+- Deny overrides.
+- Permit overrides.
+- First applicable rule.
+- Most specific rule.
+- Explicit priority.
+- Conjunctive policy composition.
+- Disjunctive policy composition.
+
+The selected strategy must be part of the policy semantics.
+
+## 15.3 Policy conflicts
+
+Conflicting policies must be reported explicitly.
+
+For example:
+
+\[
+P_1(x)=Permit
+\]
+
+\[
+P_2(x)=Deny
+\]
+
+L0 must not silently choose one result without an established policy-combination rule.
+
+## 15.4 Policy satisfiability
+
+A security policy may be contradictory, infeasible, or vacuous.
+
+L0 must analyze whether:
+
+- Permitted operations are reachable.
+- Required security states are achievable.
+- Denied actions are actually prevented.
+- Policy constraints conflict.
+- Policy assumptions are satisfiable.
+
+A policy that denies every action may satisfy many safety properties while rendering the system useless.
+
+Security and functional correctness must therefore be evaluated separately.
+
+---
+
+# 16. Security Composition and Refinement
+
+Security properties must survive changes in abstraction, implementation, and composition.
+
+## 16.1 Component security contracts
+
+A component security contract is:
+
+\[
+SC=(Pre,Guarantees,Effects,Authority,Assumptions,Observations)
+\]
+
+It specifies:
+
+- Required security conditions.
+- Security guarantees.
+- Permitted effects.
+- Required authority.
+- Environmental assumptions.
+- Observable behavior.
+
+## 16.2 Compositional security
+
+For components \(C_1,\ldots,C_n\):
+
+\[
+System=C_1\parallel\cdots\parallel C_n
+\]
+
+L0 must establish that their combined behavior preserves the system-level security policy.
+
+This requires:
+
+- Compatible trust boundaries.
+- Correct authority transfer.
+- Controlled information flow.
+- Compatible labels.
+- Explicit shared-state semantics.
+- Valid assumptions and guarantees.
+- No unauthorized side channel introduced by composition.
+
+Individually secure components may form an insecure system.
+
+## 16.3 Security refinement
+
+A concrete implementation may introduce additional internal behavior.
+
+The refinement proof must establish that implementation behavior does not violate the abstract security policy.
+
+This includes:
+
+- New observable channels.
+- Additional memory accesses.
+- New error behavior.
+- Different authorization ordering.
+- Additional data retention.
+- New privilege transitions.
+- New external dependencies.
+
+Functional refinement alone does not necessarily preserve security.
+
+## 16.4 Security-preserving transformations
+
+Compiler transformations, optimization, instrumentation, and code generation may alter observable behavior.
+
+A transformation must preserve the security properties relevant to its scope.
+
+L0 must distinguish:
+
+- Functional equivalence.
+- Trace equivalence.
+- Security refinement.
+- Noninterference preservation.
+- Constant-time preservation.
+- Policy preservation.
+
+A transformation that preserves returned values may still introduce a timing leak.
+
+---
+
+# 17. Security Verification Techniques
+
+L0 should support multiple analysis methods.
+
+## 17.1 Static information-flow analysis
+
+Analyzes dependencies without executing the target.
+
+Possible techniques:
+
+- Label propagation.
+- Taint analysis.
+- Dependency graphs.
+- Abstract interpretation.
+- Symbolic execution.
+- Type-based information flow.
+- Effect analysis.
+
+Results must disclose their precision and approximation direction.
+
+## 17.2 Relational verification
+
+Noninterference often requires comparing two executions.
+
+L0 must support relational verification over paired states:
+
+\[
+(s_1,s_2)\in R
+\]
+
+A relational proof must establish:
+
+1. Initial low-equivalence.
+2. Corresponding transition behavior.
+3. Preservation of the relational invariant.
+4. Equality or permitted relation of observations.
+
+This is stronger than checking one execution in isolation.
+
+## 17.3 Model checking
+
+Security properties may be checked over finite or abstract state spaces.
+
+Useful targets include:
+
+- Unauthorized state reachability.
+- Information disclosure.
+- Privilege escalation.
+- Protocol violations.
+- Incorrect revocation.
+- Isolation failures.
+- Security invariant violations.
+
+## 17.4 Symbolic execution
+
+Symbolic execution may discover inputs and execution paths that violate security properties.
+
+Candidate paths must be validated against the target semantics.
+
+## 17.5 Fuzzing and adversarial testing
+
+Fuzzing may discover security defects, but failure to find a defect is not proof of absence.
+
+L0 must classify fuzzing results as empirical evidence unless accompanied by an appropriate formal proof.
+
+## 17.6 Proof-producing analysis
+
+Preferred analysis engines should produce certificates that the trusted verification layer can independently check.
+
+The analysis engine itself need not belong to the trusted computing base.
+
+---
+
+# 18. Security Evidence and Certification
+
+Security conclusions must use the certificate architecture from FOUNDATION-019 and FOUNDATION-020.
+
+## 18.1 Security certificate structure
+
+A security certificate should contain:
+
+```text
+SecurityCertificate {
+    certificate_version
+    target_identity
+    semantic_model_identity
+    security_model_identity
+    threat_model_identity
+    policy_identity
+    property_identity
+    protected_assets
+    trust_boundaries
+    assumptions
+    observation_model
+    proof_method
+    evidence_payload
+    dependencies
+    resource_record
+    checker_requirements
+}
+```
+
+## 18.2 Evidence categories
+
+L0 must distinguish:
+
+- Security invariant proof.
+- Authorization proof.
+- Confidentiality proof.
+- Integrity proof.
+- Noninterference proof.
+- Information-flow proof.
+- Side-channel proof.
+- Security refinement proof.
+- Adversarial reachability counterexample.
+- Cryptographic assumption dependency.
+- Empirical security test.
+- Fuzzing result.
+- Bounded security result.
+
+## 18.3 Certification scope
+
+A certificate must identify:
+
+- Target version.
+- Model version.
+- Security policy version.
+- Threat model.
+- Protected assets.
+- Observation model.
+- Assumptions.
+- Verified properties.
+- Excluded properties.
+- Environmental dependencies.
+- Proof-checking requirements.
+
+A certificate must not be reused after relevant target, policy, threat-model, or semantic changes without revalidation.
+
+## 18.4 Security statuses
+
+L0 should support:
+
+- `ProvenConfidential`
+- `ProvenIntegrity`
+- `ProvenAuthorized`
+- `ProvenIsolated`
+- `ProvenNoninterfering`
+- `ProvenPolicyCompliant`
+- `ProvenSecurityRefinement`
+- `ProvenSecureUnderThreatModel`
+- `ConditionalSecurityProof`
+- `BoundedSecurityProof`
+- `ConfirmedSecurityViolation`
+- `PotentialSecurityViolation`
+- `EmpiricalSecurityEvidence`
+- `Unknown`
+- `Unsupported`
+- `InvalidThreatModel`
+- `InvalidSecurityPolicy`
+- `ResourceExhausted`
+- `DependencyInvalid`
+
+These statuses may coexist.
+
+A system can have proven integrity while confidentiality remains unknown.
+
+---
+
+# 19. `collect` Integration
+
+The `collect` keyword must support security-oriented discovery.
+
+Examples:
+
+```text
+collect information_flows
+where source.label == SECRET
+and destination.label == PUBLIC
+and not flow.declassified
+```
+
+```text
+collect authorization_paths
+where actor.role != resource.required_role
+and operation.reachable
+```
+
+```text
+collect execution_traces
+where secret_input_changes(public_observation)
+```
+
+```text
+collect privilege_transitions
+where resulting_authority exceeds declared_authority
+```
+
+```text
+collect resources
+where untrusted_input influences allocation
+and allocation.exceeds_policy_limit
+```
+
+## 19.1 Collection requirements
+
+Each security collection must declare:
+
+- Target and version.
+- Security model.
+- Threat model.
+- Policy.
+- Search scope.
+- Observation model.
+- Collection predicate.
+- Search strategy.
+- Exploration limits.
+- Resource budget.
+- Evidence status.
+- Completeness status.
+
+## 19.2 Candidate versus confirmed findings
+
+A discovered information flow is not necessarily a security violation.
+
+It may be:
+
+- Authorized.
+- Declassified.
+- Unobservable.
+- Outside the protected scope.
+- Prevented by another validated control.
+
+The final classification requires checking the applicable security policy.
+
+---
+
+# 20. Complexity and Resource Accounting
+
+Security analysis can be expensive, especially when relational execution and adversarial behavior are involved.
+
+L0 must use the established resource vector:
+
+\[
+\mathcal R=(T,S,W,D,C,P)
+\]
+
+Additional security-specific measures may include:
+
+- Number of principals.
+- Number of security domains.
+- Number of assets.
+- Number of security labels.
+- Number of policy rules.
+- Number of information-flow edges.
+- Number of adversarial actions.
+- Number of paired execution states.
+- Number of explored traces.
+- Number of cryptographic assumptions.
+- Number of observation channels.
+
+## 20.1 Relational state-space growth
+
+Noninterference verification may require paired executions.
+
+If the original state space has size \(N\), a naive self-composition may produce a state space approaching:
+
+\[
+O(N^2)
+\]
+
+This is a structural warning, not a universal complexity bound for every verification method.
+
+L0 should investigate symbolic relational methods and compositional proofs to reduce unnecessary duplication.
+
+## 20.2 Approximation disclosure
+
+Security analysis must report:
+
+- Overapproximations.
+- Underapproximations.
+- Abstract domains.
+- Widening and narrowing.
+- Bounded execution.
+- Unmodeled side channels.
+- Unverified cryptographic assumptions.
+- Incomplete threat coverage.
+
+An overapproximation may produce false-positive flows. An underapproximation may miss possible flows.
+
+The direction of approximation must be explicit.
+
+---
+
+# 21. Formal Obligations
+
+Before a security result can be certified, L0 must discharge the applicable obligations.
+
+### PO-032-001: Security Model Well-Formedness
+
+The security model is structurally and semantically valid.
+
+### PO-032-002: Threat Model Validity
+
+The adversary's capabilities, knowledge, control, resources, and limitations are explicitly defined.
+
+### PO-032-003: Asset and Domain Coverage
+
+Protected assets and relevant security domains are identified within the declared scope.
+
+### PO-032-004: Trust Boundary Correctness
+
+Every security-relevant trust boundary has explicit semantics.
+
+### PO-032-005: Identity and Authority Correctness
+
+Authentication and authorization decisions are correctly bound to principals, actions, resources, and context.
+
+### PO-032-006: Policy Consistency
+
+The security policy is well-formed, internally consistent, and non-vacuous for its declared functional requirements.
+
+### PO-032-007: Label Propagation Soundness
+
+Security labels propagate correctly through all relevant modeled operations.
+
+### PO-032-008: Explicit and Implicit Flow Coverage
+
+Information-flow analysis accounts for data and control dependencies within its declared scope.
+
+### PO-032-009: Noninterference Correctness
+
+The relational proof establishes the required observation relation for all executions covered by the model.
+
+### PO-032-010: Declassification Validity
+
+Every permitted release of protected information is authorized and traceable to an explicit policy.
+
+### PO-032-011: Side-Channel Scope
+
+Every side-channel guarantee identifies the observation channels and execution model it covers.
+
+### PO-032-012: Integrity Preservation
+
+Untrusted information cannot violate protected integrity properties without an explicitly permitted and validated transition.
+
+### PO-032-013: Privilege and Capability Safety
+
+Authority cannot be acquired, transferred, or exercised outside the declared security policy.
+
+### PO-032-014: Concurrent Security Preservation
+
+Concurrency and synchronization behavior preserve the required security properties.
+
+### PO-032-015: Distributed Security Preservation
+
+Communication, partial failure, replication, and distributed policy changes preserve the declared security properties.
+
+### PO-032-016: Refinement Security Preservation
+
+Implementation and transformation behavior preserve the required abstract security guarantees.
+
+### PO-032-017: Evidence Validity
+
+Security evidence is independently checked and bound to the exact target, model, threat model, policy, and property.
+
+### PO-032-018: Resource and Completeness Honesty
+
+Bounded, approximate, and resource-limited analyses disclose their limitations.
+
+---
+
+# 22. Implementation Architecture
+
+The eventual implementation should separate security concerns into dedicated components.
+
+## 22.1 Security model registry
+
+Stores:
+
+- Security models.
+- Threat models.
+- Asset definitions.
+- Trust boundaries.
+- Security domains.
+- Model versions.
+
+## 22.2 Principal and authority engine
+
+Handles:
+
+- Identity models.
+- Authentication contracts.
+- Authorization policies.
+- Capability semantics.
+- Privilege transitions.
+
+## 22.3 Information-flow engine
+
+Handles:
+
+- Security labels.
+- Label propagation.
+- Data dependencies.
+- Control dependencies.
+- Taint tracking.
+- Declassification.
+- Flow policy checking.
+
+## 22.4 Relational verification engine
+
+Handles:
+
+- Paired-state semantics.
+- Low-equivalence relations.
+- Self-composition.
+- Relational invariants.
+- Noninterference proofs.
+- Trace comparison.
+
+## 22.5 Adversarial analysis engine
+
+Handles:
+
+- Threat-model exploration.
+- Adversarial actions.
+- Attack-path discovery.
+- Privilege escalation analysis.
+- Security counterexamples.
+
+## 22.6 Side-channel analysis engine
+
+Handles:
+
+- Timing models.
+- Resource observations.
+- Memory-access traces.
+- Cache abstractions.
+- Probabilistic leakage models.
+- Hardware-specific observation models.
+
+## 22.7 Security evidence engine
+
+Handles:
+
+- Security proof certificates.
+- Counterexample validation.
+- Dependency closure.
+- Assumption validation.
+- Independent checking.
+
+All discovery and analysis engines remain untrusted until their results are independently verified.
+
+---
+
+# 23. Research and Development Milestones
+
+**Milestone 1: Security model**
+
+- Assets.
+- Principals.
+- Domains.
+- Trust boundaries.
+- Threat models.
+
+**Milestone 2: Security policy**
+
+- Confidentiality.
+- Integrity.
+- Authorization.
+- Security labels.
+- Policy composition.
+
+**Milestone 3: Information-flow semantics**
+
+- Explicit flows.
+- Implicit flows.
+- Dependency tracking.
+- Label propagation.
+- Taint analysis.
+
+**Milestone 4: Noninterference**
+
+- Low-equivalence.
+- Paired executions.
+- Trace relations.
+- Termination sensitivity.
+- Declassification.
+
+**Milestone 5: Authorization and privilege verification**
+
+- Access-control models.
+- Capability semantics.
+- Complete mediation.
+- Privilege transitions.
+- Revocation.
+
+**Milestone 6: Integrity verification**
+
+- Trust propagation.
+- Validation contracts.
+- Tainted inputs.
+- Sensitive sinks.
+- Integrity invariants.
+
+**Milestone 7: Side-channel semantics**
+
+- Timing observations.
+- Memory-access observations.
+- Resource leakage.
+- Cache abstractions.
+- Probabilistic leakage.
+
+**Milestone 8: Concurrent and distributed security**
+
+- Shared-memory security.
+- Distributed authentication.
+- Policy consistency.
+- Replay resistance.
+- Secure recovery.
+
+**Milestone 9: Cryptographic integration**
+
+- Cryptographic assumptions.
+- Key lifecycle.
+- Authentication protocols.
+- Cryptographic proof dependencies.
+
+**Milestone 10: Relational and compositional verification**
+
+- Security contracts.
+- Refinement.
+- Component composition.
+- Security-preserving transformations.
+
+**Milestone 11: Independent certification**
+
+- Proof certificates.
+- Counterexample checking.
+- Security scope reporting.
+- Assumption and dependency validation.
+
+---
+
+# 24. Governing Design Invariants
+
+1. Every security claim must identify its threat model.
+2. Every protected asset must have an explicit security classification or declared absence of one.
+3. Trust boundaries must be represented in the semantic model.
+4. Identity and authority must remain distinct.
+5. Authentication must not imply authorization.
+6. Confidentiality and integrity must remain separate dimensions.
+7. Explicit and implicit information flows must be considered.
+8. Noninterference must be defined relative to an observation model.
+9. Declassification must be explicit, authorized, and traceable.
+10. Side-channel guarantees must identify their modeled observation channels.
+11. Untrusted inputs must not silently acquire trusted status.
+12. Privilege transitions must preserve declared authority constraints.
+13. Security properties must be checked under the actual concurrency and distributed semantics.
+14. Refinement must preserve the security properties relevant to the target.
+15. Cryptographic assumptions must remain explicit proof dependencies.
+16. Discovery is not certification.
+17. Unknown is not secure.
+18. Bounded evidence is not an unbounded security guarantee.
+19. Every certificate must bind the security claim to the exact target, model, policy, threat model, and assumptions.
+
+---
+
+# 25. Final Architectural Principle
+
+**L0 must treat security as a formal property of information, authority, behavior, and adversarial interaction.**
+
+Security cannot be established by checking only whether a program produces correct outputs.
+
+The verifier must reason about:
+
+\[
+\text{Who}
+\rightarrow
+\text{Can Do What}
+\rightarrow
+\text{To Which Resource}
+\rightarrow
+\text{Under Which Conditions}
+\]
+
+And:
+
+\[
+\text{What Information}
+\rightarrow
+\text{Can Influence Which Behavior}
+\rightarrow
+\text{Observable By Whom}
+\]
+
+The first establishes authority and access-control correctness.
+
+The second establishes information-flow and confidentiality properties.
+
+Both must account for concurrency, distribution, failures, implementation behavior, and explicitly modeled adversaries.
+
+A system may be certified secure only relative to a declared threat model, security policy, semantic model, observation model, and scope, with independently checked evidence.
+
+**The governing rule is: no security claim is meaningful without a defined adversary, a defined policy, and a proof that the modeled system preserves that policy under every behavior permitted by the declared threat model.**
+
+# L0-FOUNDATION-033: Privacy Semantics, Data Governance, Consent, and Purpose-Limited Information Processing
+
+**Status:** Research Specification  
+**Layer:** L0 Foundation  
+**Category:** Privacy Semantics and Data Governance  
+**Dependencies:** FOUNDATION-001 through FOUNDATION-032, particularly 003, 016, 019, 021, 022, 024, 026, 027, 030, 031, and 032.
+
+---
+
+# 1. Purpose
+
+This specification defines L0's formal architecture for privacy verification and data governance.
+
+Its purpose is to establish how L0 models, analyzes, verifies, and certifies systems that collect, process, store, transfer, disclose, derive, or delete information about individuals and other protected entities.
+
+Privacy is not equivalent to confidentiality.
+
+Confidentiality concerns whether information is disclosed to unauthorized parties.
+
+Privacy additionally concerns whether information is processed in an authorized, justified, proportionate, transparent, and appropriately limited manner.
+
+A system can preserve confidentiality while violating privacy.
+
+Examples:
+
+- Collecting information without a permitted purpose.
+- Retaining information longer than authorized.
+- Using information for a secondary purpose without an applicable authorization.
+- Combining datasets in a way that enables re-identification.
+- Inferring sensitive attributes from otherwise ordinary data.
+- Sharing information with an unauthorized recipient.
+- Failing to honor a valid deletion obligation.
+- Processing information after consent has been withdrawn when consent is the applicable legal basis.
+- Using information beyond the scope communicated to the individual.
+
+L0 must represent these conditions as formal properties.
+
+## 1.1 Core requirements
+
+L0 must support:
+
+1. Formal representation of personal and sensitive information.
+2. Data provenance and lineage tracking.
+3. Purpose specification and purpose limitation.
+4. Data minimization verification.
+5. Consent representation and lifecycle verification.
+6. Legal-basis and authorization modeling.
+7. Retention and deletion verification.
+8. Data-subject rights and request workflows.
+9. Data sharing and recipient constraints.
+10. Cross-system and cross-border data-flow modeling.
+11. Privacy-preserving transformations.
+12. Re-identification and inference-risk analysis.
+13. Statistical privacy and differential privacy.
+14. Privacy-preserving system composition.
+15. Privacy impact analysis.
+16. Independently checkable privacy evidence.
+17. Explicit treatment of uncertainty and incomplete data lineage.
+
+The system must distinguish a privacy policy from the actual behavior of the system.
+
+A policy document does not prove that an implementation follows the policy.
+
+## 1.2 Privacy verification pipeline
+
+\[
+\text{Data Sources}
+\rightarrow
+\text{Data Classification}
+\rightarrow
+\text{Purpose Model}
+\rightarrow
+\text{Processing Rules}
+\rightarrow
+\text{Privacy Analysis}
+\rightarrow
+\text{Evidence}
+\rightarrow
+\text{Certification}
+\]
+
+Every stage must preserve target identity, provenance, assumptions, and scope.
+
+---
+
+# 2. Fundamental Privacy Model
+
+L0 represents a privacy model as:
+
+\[
+\mathcal P_v=
+(D,S,U,R,C,B,G,O,\Gamma,V)
+\]
+
+Where:
+
+| Symbol | Meaning |
+|---|---|
+| \(D\) | Data objects and datasets |
+| \(S\) | Data subjects and affected entities |
+| \(U\) | Processing uses and operations |
+| \(R\) | Purposes and permitted recipients |
+| \(C\) | Consent and authorization state |
+| \(B\) | Legal and organizational bases |
+| \(G\) | Governance rules and obligations |
+| \(O\) | Observable processing behavior |
+| \(\Gamma\) | Assumptions and environmental constraints |
+| \(V\) | Model and policy version |
+
+The privacy model must connect to FOUNDATION-032's security model.
+
+\[
+PrivacyModel\rightarrow SecurityModel\rightarrow SemanticModel
+\]
+
+Security establishes protection and authority constraints. Privacy establishes constraints on the permitted processing of information.
+
+Neither is sufficient by itself.
+
+## 2.1 Privacy properties
+
+L0 must support at least:
+
+- Purpose limitation.
+- Data minimization.
+- Processing transparency.
+- Consent validity.
+- Lawful processing.
+- Storage limitation.
+- Accuracy obligations.
+- Access and correction rights.
+- Deletion obligations.
+- Portability obligations.
+- Recipient limitation.
+- Retention compliance.
+- Privacy-preserving disclosure.
+- Re-identification resistance.
+- Data-subject rights fulfillment.
+- Privacy policy conformance.
+- Accountability and auditability.
+
+These properties must be separately specified.
+
+For example:
+
+\[
+Confidentiality\not\Rightarrow PurposeLimitation
+\]
+
+\[
+Anonymization\not\Rightarrow ReidentificationResistance
+\]
+
+\[
+ConsentObtained\not\Rightarrow ProcessingLawful
+\]
+
+\[
+DeletionRequested\not\Rightarrow DeletionCompleted
+\]
+
+---
+
+# 3. Data Subjects and Protected Information
+
+## 3.1 Data subjects
+
+A data subject is an entity to whom information relates.
+
+Define:
+
+\[
+Subject=(ID,IdentityScope,Relationships,Jurisdiction,PolicyContext)
+\]
+
+The identity scope may be pseudonymous or indirect.
+
+L0 must not require a directly identifiable individual for information to be considered potentially personal.
+
+Information can relate to a subject through:
+
+- Direct identifiers.
+- Indirect identifiers.
+- Persistent pseudonyms.
+- Behavioral patterns.
+- Device identifiers.
+- Location records.
+- Derived attributes.
+- Inferred characteristics.
+- Combinations of otherwise non-identifying data.
+
+The model must support multiple subjects being associated with a single dataset and multiple datasets being associated with one subject.
+
+## 3.2 Data objects
+
+Define:
+
+\[
+DataObject=
+(ID,Representation,Classification,Subjects,Provenance,State)
+\]
+
+A data object may be:
+
+- A raw record.
+- A structured database entry.
+- A document.
+- A message.
+- A media object.
+- A derived feature.
+- An aggregate.
+- A model parameter.
+- A statistical result.
+- An inferred attribute.
+- A backup.
+- A cache entry.
+- A log record.
+
+Privacy classification must apply to derived information as well as directly collected information.
+
+A model output can reveal information about its training data even when it contains no explicit source record.
+
+## 3.3 Data classification
+
+L0 should support configurable classifications, including:
+
+- Public information.
+- Ordinary personal information.
+- Sensitive personal information.
+- Special-category information under a specified legal framework.
+- Financial information.
+- Health-related information.
+- Biometric information.
+- Authentication information.
+- Location information.
+- Children's information.
+- Confidential organizational information.
+
+These categories must not be treated as universally interchangeable.
+
+Classification depends on the applicable policy and jurisdiction.
+
+## 3.4 Derived and inferred data
+
+A derived value must retain its relationship to the information from which it was produced.
+
+If:
+
+\[
+y=f(x_1,x_2,\ldots,x_n)
+\]
+
+then the provenance of \(y\) must identify its source dependencies.
+
+The system must not assume that derived information is automatically anonymous or exempt from privacy controls.
+
+Inferences may reveal protected attributes even when those attributes were never explicitly collected.
+
+---
+
+# 4. Data Provenance and Lineage
+
+Privacy verification depends on knowing where information originated and where it went.
+
+L0 must extend the provenance architecture from FOUNDATION-003 and FOUNDATION-019.
+
+## 4.1 Data lineage graph
+
+Define:
+
+\[
+\mathcal L=(N,E)
+\]
+
+Where:
+
+- \(N\) contains data objects and processing operations.
+- \(E\) contains derivation, transfer, transformation, storage, and deletion relationships.
+
+Possible edge types:
+
+- CollectedFrom.
+- DerivedFrom.
+- TransformedBy.
+- CopiedTo.
+- SharedWith.
+- StoredAt.
+- ExportedTo.
+- AggregatedInto.
+- InferredFrom.
+- DeletedFrom.
+- RetainedBy.
+- ReidentifiedThrough.
+
+The graph must preserve identity across transformations where a justified correspondence exists.
+
+## 4.2 Provenance completeness
+
+L0 must distinguish:
+
+- Complete lineage.
+- Partial lineage.
+- Unknown lineage.
+- Untracked processing.
+- Conflicting lineage evidence.
+
+A dataset cannot be certified as fully governed if relevant downstream copies are unknown.
+
+## 4.3 Provenance propagation
+
+A transformation must preserve relevant privacy metadata.
+
+For:
+
+\[
+y=f(x)
+\]
+
+the output must receive applicable:
+
+- Source provenance.
+- Purpose constraints.
+- Retention constraints.
+- Recipient restrictions.
+- Consent dependencies.
+- Legal-basis dependencies.
+- Security classifications.
+- Deletion dependencies.
+
+The exact propagation rules depend on the transformation and applicable policy.
+
+For example, a genuinely irreversible aggregate may have different obligations from a row-level copy, but the transformation must establish that distinction.
+
+## 4.4 Provenance integrity
+
+L0 must verify that provenance records cannot be silently altered to make unauthorized processing appear legitimate.
+
+This may require:
+
+- Cryptographic integrity.
+- Append-only audit records.
+- Signed processing events.
+- Trusted timestamps.
+- Independent audit evidence.
+
+Cryptographic protection of provenance is a security mechanism, not proof that the recorded events accurately describe reality.
+
+---
+
+# 5. Purpose Specification and Purpose Limitation
+
+Purpose limitation is a central privacy property.
+
+A system must identify why information is collected and how it may be used.
+
+Define:
+
+\[
+Purpose=(ID,Description,Scope,Operations,Subjects,Recipients,Duration)
+\]
+
+A purpose must be machine-interpretable to the extent required for formal verification.
+
+## 5.1 Purpose-bound processing
+
+Define a processing operation:
+
+\[
+Operation=(Actor,Data,Action,Purpose,Recipient,Context)
+\]
+
+An operation is permitted only when its purpose and context satisfy the applicable governance rules.
+
+\[
+Allowed(op)\iff
+PurposeCompatible(op)
+\land AuthorityValid(op)
+\land ConditionsSatisfied(op)
+\]
+
+This is a simplified governing condition. Legal-basis, consent, retention, and other requirements must also be checked where applicable.
+
+## 5.2 Primary and secondary purposes
+
+L0 must distinguish:
+
+- Original collection purpose.
+- Primary processing purpose.
+- Secondary processing purpose.
+- Compatible secondary purpose.
+- Incompatible secondary purpose.
+- Research purpose.
+- Operational purpose.
+- Security purpose.
+- Legal compliance purpose.
+
+A secondary use cannot be assumed permitted merely because the information was originally collected lawfully.
+
+## 5.3 Purpose compatibility
+
+Purpose compatibility must be evaluated using explicit criteria.
+
+Potential criteria include:
+
+- Relationship to the original purpose.
+- Context of collection.
+- Reasonable expectations.
+- Sensitivity of the information.
+- Potential consequences.
+- Safeguards.
+- Applicable legal rules.
+
+L0 must not invent a universal numerical compatibility score.
+
+Where a legal framework defines qualitative or jurisdiction-specific tests, those must be represented in the corresponding policy profile.
+
+## 5.4 Purpose binding
+
+Every processing operation must carry an identifiable purpose reference.
+
+An operation with no declared purpose may be classified as:
+
+- Unspecified purpose.
+- Unmapped operation.
+- Unsupported processing.
+- Potential policy violation.
+
+A purpose label must not become a decorative metadata field that has no effect on authorization or verification.
+
+---
+
+# 6. Data Minimization
+
+Data minimization requires limiting information collection and processing to what is necessary for the declared purpose.
+
+L0 must formalize both collection-time and processing-time minimization.
+
+## 6.1 Necessity model
+
+Define:
+
+\[
+Necessary(d,p)
+\]
+
+to mean that data element \(d\) is required under the declared necessity criterion for purpose \(p\).
+
+The criterion must be explicitly defined.
+
+A simplified policy may require:
+
+\[
+CollectedData(p)\subseteq RequiredData(p)
+\]
+
+Real systems may require more nuanced conditions, such as conditional fields or alternative sufficient datasets.
+
+## 6.2 Minimization strategies
+
+L0 should support verification of:
+
+- Field elimination.
+- Reduced precision.
+- Shortened observation windows.
+- Aggregation.
+- Local processing.
+- Sampling.
+- Pseudonymization.
+- Selective disclosure.
+- Purpose-specific feature extraction.
+- Retention reduction.
+
+Each transformation must have formal semantics.
+
+## 6.3 Data minimization proof
+
+A minimization proof should establish:
+
+1. The purpose's required outputs.
+2. The inputs used to produce them.
+3. The necessity relation.
+4. The effect of removing or reducing data.
+5. The remaining processing behavior.
+6. Any introduced uncertainty or loss of accuracy.
+
+A system must not claim minimization solely because it collects fewer fields than another system.
+
+The relevant question is whether the collected information is justified by the declared purpose and policy.
+
+## 6.4 Overcollection
+
+L0 must detect information that:
+
+- Is collected but never used.
+- Is used only for undeclared purposes.
+- Is retained without a valid requirement.
+- Is duplicated unnecessarily.
+- Is more precise than necessary.
+- Is collected from unrelated sources without justification.
+
+An unused field is a candidate minimization issue, not automatically a legal violation.
+
+---
+
+# 7. Consent Semantics
+
+Consent is one possible basis for permitted processing, not a universal requirement for every processing operation.
+
+L0 must model consent explicitly and distinguish it from other legal or organizational authorization mechanisms.
+
+## 7.1 Consent object
+
+Define:
+
+\[
+Consent=
+(ID,Subject,Purpose,DataScope,Recipient,Time,State,Version)
+\]
+
+The object records:
+
+- Who provided consent.
+- Which purpose it covers.
+- Which information it covers.
+- Which recipients are covered.
+- When it became effective.
+- Its current state.
+- Which policy version governed it.
+
+## 7.2 Consent states
+
+L0 should support:
+
+- NotRequested.
+- Requested.
+- Granted.
+- Refused.
+- Withdrawn.
+- Expired.
+- Superseded.
+- Invalidated.
+- Unknown.
+
+Transitions must be explicit.
+
+For example:
+
+\[
+Requested\rightarrow Granted
+\]
+
+\[
+Granted\rightarrow Withdrawn
+\]
+
+\[
+Granted\rightarrow Expired
+\]
+
+A withdrawn consent must not silently return to the granted state.
+
+A new consent event may establish a new authorization under a new version.
+
+## 7.3 Consent validity
+
+A consent validity contract may require:
+
+\[
+ValidConsent(c)=
+Specific(c)
+\land Informed(c)
+\land FreelyGiven(c)
+\land Unambiguous(c)
+\land Current(c)
+\]
+
+The applicable requirements depend on the legal framework and context.
+
+L0 must not treat a Boolean database field such as `consent=true` as sufficient proof of valid consent.
+
+## 7.4 Granularity
+
+Consent may apply to:
+
+- A specific purpose.
+- A category of purposes.
+- A particular dataset.
+- A recipient.
+- A processing operation.
+- A defined duration.
+- A particular data category.
+
+L0 must support granular consent and verify that processing does not exceed its declared scope.
+
+## 7.5 Withdrawal
+
+Withdrawal must be modeled as an event with defined consequences.
+
+The system must identify:
+
+- When withdrawal becomes effective.
+- Which future operations are prohibited.
+- Which processing may continue under another valid basis.
+- Which downstream recipients must be notified.
+- Which derived data must be addressed.
+- Which retention obligations remain.
+- Which records must be preserved for accountability.
+
+Withdrawal does not necessarily mean every record must be immediately erased. That depends on the applicable legal basis, retention obligations, and processing context.
+
+## 7.6 Consent and other legal bases
+
+L0 must represent consent separately from other legal bases.
+
+A legal-basis object may be:
+
+\[
+Basis=(ID,Framework,Ground,Scope,Conditions,Authority,Version)
+\]
+
+Possible grounds depend on the applicable framework.
+
+Examples may include:
+
+- Consent.
+- Contractual necessity.
+- Legal obligation.
+- Vital interests.
+- Public task.
+- Legitimate interests.
+
+These examples must not be interpreted as universally available or equivalent legal bases.
+
+The policy profile must determine their applicability.
+
+## 7.7 Consent evidence
+
+Evidence may include:
+
+- Consent event.
+- Presented notice version.
+- Subject identity or pseudonymous reference.
+- Timestamp.
+- Scope.
+- Interface state.
+- Withdrawal event.
+- Applicable policy version.
+
+A recorded click is evidence of an event, not conclusive proof that every legal requirement for consent was satisfied.
+
+---
+
+# 8. Data Processing Lifecycle
+
+L0 must represent the full lifecycle of information.
+
+\[
+Collect
+\rightarrow
+Receive
+\rightarrow
+Validate
+\rightarrow
+Process
+\rightarrow
+Store
+\rightarrow
+Use
+\rightarrow
+Share
+\rightarrow
+Retain
+\rightarrow
+Delete
+\]
+
+Not every data object follows every stage.
+
+The lifecycle model must support branching, duplication, derivation, and independent downstream copies.
+
+## 8.1 Collection
+
+Collection contracts must identify:
+
+- Source.
+- Subject scope.
+- Data categories.
+- Purpose.
+- Legal basis.
+- Collection method.
+- Notice requirements.
+- Required precision.
+- Retention policy.
+
+## 8.2 Processing
+
+Processing includes operations such as:
+
+- Reading.
+- Updating.
+- Combining.
+- Sorting.
+- Classifying.
+- Analyzing.
+- Inferring.
+- Transforming.
+- Profiling.
+- Exporting.
+- Disclosing.
+
+L0 must treat processing as an explicit semantic event.
+
+## 8.3 Storage
+
+Storage contracts must identify:
+
+- Location.
+- Security domain.
+- Data classification.
+- Retention period.
+- Backup behavior.
+- Replication behavior.
+- Access restrictions.
+- Deletion mechanisms.
+
+Storage includes temporary and derived representations when they remain relevant to the privacy model.
+
+## 8.4 Sharing and disclosure
+
+A disclosure contract should identify:
+
+\[
+Disclosure=(Data,Sender,Recipient,Purpose,Basis,Conditions,Retention)
+\]
+
+L0 must verify:
+
+- Recipient authorization.
+- Purpose compatibility.
+- Data scope.
+- Required safeguards.
+- Retention obligations.
+- Downstream use constraints.
+
+Sending information to an authorized recipient does not automatically authorize every subsequent use.
+
+## 8.5 Deletion
+
+Deletion must be defined as a semantic operation with explicit postconditions.
+
+\[
+Delete(d)
+\]
+
+The required result depends on the storage and processing model.
+
+Possible deletion outcomes:
+
+- Logical deletion.
+- Physical erasure.
+- Cryptographic erasure.
+- Removal from active systems.
+- Removal from replicas.
+- Expiration from backups.
+- De-identification.
+- Irreversible destruction.
+
+These outcomes are not equivalent.
+
+## 8.6 Deletion completeness
+
+A deletion obligation may require:
+
+\[
+Deleted(d)\implies
+\neg AccessibleThroughDeclaredScope(d)
+\]
+
+A stronger requirement may include downstream copies and derived records.
+
+L0 must track:
+
+- Active databases.
+- Replicas.
+- Caches.
+- Logs.
+- Backups.
+- Search indexes.
+- Data warehouses.
+- Exported copies.
+- Derived datasets.
+- Model training artifacts.
+
+The deletion policy must specify which representations are covered and which exceptions apply.
+
+A deletion certificate cannot claim universal erasure if untracked copies may exist.
+
+---
+
+# 9. Retention and Storage Limitation
+
+Retention policies specify how long information may be kept and under which conditions.
+
+Define:
+
+\[
+Retention=(DataScope,Purpose,StartEvent,Duration,ExpiryAction,Exceptions)
+\]
+
+## 9.1 Retention clocks
+
+L0 must support different retention start events:
+
+- Collection time.
+- Last use.
+- Contract completion.
+- Account closure.
+- Transaction completion.
+- Legal event.
+- Explicit policy activation.
+
+The start event must be unambiguous.
+
+## 9.2 Retention conditions
+
+Retention may be:
+
+- Time-based.
+- Event-based.
+- Purpose-based.
+- Legally required.
+- Conditional on an active relationship.
+- Subject to preservation or litigation holds.
+
+The applicable rules must be explicit.
+
+## 9.3 Expiration obligations
+
+When a retention condition expires, the system must perform the required action.
+
+Possible actions:
+
+- Delete.
+- Anonymize.
+- Archive under restricted access.
+- Reassess the legal basis.
+- Transfer to an authorized retention domain.
+
+An expired retention period must not silently reset merely because the record was accessed or copied.
+
+## 9.4 Retention verification
+
+L0 must verify:
+
+1. Correct retention start.
+2. Correct duration or event condition.
+3. Correct expiry evaluation.
+4. Correct downstream propagation.
+5. Correct deletion or archival action.
+6. Validity of any exception.
+7. Evidence of completion.
+
+---
+
+# 10. Data-Subject Rights and Request Verification
+
+L0 must support formal verification of workflows that respond to requests from data subjects.
+
+The applicable rights depend on the jurisdiction and legal framework.
+
+Possible request categories include:
+
+- Access.
+- Rectification.
+- Erasure.
+- Restriction.
+- Portability.
+- Objection.
+- Consent withdrawal.
+- Review of certain automated decisions.
+
+## 10.1 Request model
+
+Define:
+
+\[
+Request=(ID,Subject,Right,Scope,Submitted,Status,Deadline,Decision)
+\]
+
+The lifecycle may include:
+
+```text
+SUBMITTED
+  -> IDENTITY_VERIFICATION
+  -> SCOPE_RESOLUTION
+  -> REVIEW
+  -> APPROVED / PARTIALLY_APPROVED / REJECTED
+  -> EXECUTION
+  -> CONFIRMATION
+  -> CLOSED
+```
+
+Failure and exception states must be explicit.
+
+## 10.2 Identity verification
+
+The system must establish sufficient confidence that the requester is authorized to exercise the relevant right.
+
+However, verification itself must not require unnecessary collection of additional personal information.
+
+The verification process is subject to data minimization and purpose limitation.
+
+## 10.3 Request completeness
+
+A request is complete only when the required operations have been performed and evidenced.
+
+For an access request, this may require identifying all relevant information within the declared search scope.
+
+For a deletion request, this may require addressing relevant downstream copies and recipients.
+
+A request marked `Completed` in an application database does not establish that its obligations were fulfilled.
+
+## 10.4 Exceptions
+
+Some requests may be limited by applicable legal obligations or exceptions.
+
+L0 must represent exceptions as explicit policy conditions.
+
+It must not assume that every request is automatically granted or automatically rejected.
+
+## 10.5 Deadline verification
+
+A request contract may impose a response deadline.
+
+L0 must distinguish:
+
+- Submission time.
+- Valid receipt time.
+- Identity verification time.
+- Deadline calculation.
+- Extension conditions.
+- Completion time.
+
+Time semantics must be explicit and consistent with the applicable legal framework.
+
+---
+
+# 11. Pseudonymization, Anonymization, and Re-identification
+
+Privacy-preserving transformations require precise definitions.
+
+## 11.1 Pseudonymization
+
+Pseudonymization replaces direct identifiers with alternative identifiers.
+
+It does not necessarily remove the ability to associate information with a subject.
+
+L0 must track:
+
+- Pseudonym generation.
+- Mapping tables.
+- Re-identification keys.
+- Access restrictions.
+- Key separation.
+- Linkability.
+- Retention of auxiliary information.
+
+Pseudonymized information may remain personal information under applicable legal frameworks.
+
+## 11.2 Anonymization
+
+Anonymization aims to prevent information from being associated with an identifiable subject under a declared threat model and standard.
+
+L0 must not treat removal of names as sufficient evidence of anonymization.
+
+Re-identification may be possible through:
+
+- Auxiliary datasets.
+- Rare attributes.
+- Linkage attacks.
+- Behavioral patterns.
+- Repeated queries.
+- Model inversion.
+- Membership inference.
+- External observations.
+
+## 11.3 Re-identification model
+
+Define:
+
+\[
+ReID=(Dataset,AuxiliaryInfo,Adversary,Method,SuccessCriterion)
+\]
+
+The model must specify:
+
+- Available auxiliary information.
+- Adversarial knowledge.
+- Computational resources.
+- Permitted queries.
+- Success probability or criterion.
+- Relevant population.
+
+A re-identification guarantee is always relative to the modeled conditions.
+
+## 11.4 Anonymization evidence
+
+A certificate must identify:
+
+- Transformation.
+- Input data.
+- Output data.
+- Threat model.
+- Auxiliary-information assumptions.
+- Re-identification criterion.
+- Known limitations.
+- Independent validation.
+
+L0 must not issue an unconditional anonymization claim based only on a transformation name.
+
+---
+
+# 12. Statistical Privacy and Differential Privacy
+
+L0 must support formal privacy properties for aggregate and statistical data release.
+
+## 12.1 Statistical disclosure
+
+Aggregate outputs may reveal information about individuals when:
+
+- Groups are too small.
+- Queries overlap.
+- Rare attributes are exposed.
+- Repeated releases enable differencing.
+- Auxiliary data enables linkage.
+
+The verifier must analyze the release process, not just the final output format.
+
+## 12.2 Differential privacy
+
+L0 should support differential privacy as a formal probabilistic guarantee.
+
+A randomized mechanism \(M\) is \((\epsilon,\delta)\)-differentially private when, for neighboring datasets \(D,D'\) and measurable output sets \(S\):
+
+\[
+Pr[M(D)\in S]
+\leq
+e^\epsilon Pr[M(D')\in S]+\delta
+\]
+
+The neighboring-dataset relation must be explicitly defined.
+
+It may represent:
+
+- Add/remove one individual.
+- Replace one individual's record.
+- Another declared adjacency relation.
+
+These definitions produce different privacy guarantees.
+
+## 12.3 Privacy parameters
+
+The certificate must identify:
+
+- \(\epsilon\).
+- \(\delta\).
+- Adjacency definition.
+- Mechanism.
+- Randomness assumptions.
+- Dataset scope.
+- Query scope.
+- Composition history.
+- Implementation correspondence.
+
+The parameters must not be treated as interchangeable with a universal privacy score.
+
+## 12.4 Composition
+
+Multiple differentially private operations consume a privacy budget.
+
+L0 must support formal composition analysis.
+
+For a sequence of mechanisms:
+
+\[
+M_1,M_2,\ldots,M_n
+\]
+
+the combined privacy guarantee must be derived using an applicable composition theorem.
+
+The system must track privacy loss across repeated releases and linked datasets.
+
+## 12.5 Randomness and implementation
+
+A mathematical proof about an ideal randomized mechanism does not automatically prove that its implementation uses suitable randomness.
+
+L0 must distinguish:
+
+- Mechanism-level proof.
+- Randomness-source assumptions.
+- Implementation correctness.
+- Runtime side-channel behavior.
+- Privacy accounting correctness.
+
+## 12.6 Other statistical privacy models
+
+L0 may also support:
+
+- \(k\)-anonymity.
+- \(l\)-diversity.
+- \(t\)-closeness.
+- Statistical disclosure control.
+- Mutual-information leakage.
+- Information-theoretic privacy.
+- Computational privacy definitions.
+
+Each model must have explicit semantics and known limitations.
+
+For example, satisfying \(k\)-anonymity alone does not establish resistance to every form of attribute disclosure or linkage attack.
+
+---
+
+# 13. Automated Decision-Making and Profiling
+
+Systems may derive profiles or make decisions based on personal information.
+
+L0 must represent these operations explicitly.
+
+## 13.1 Profiling model
+
+Define:
+
+\[
+Profile=(Inputs,Features,Model,Output,Subject,Purpose)
+\]
+
+The model must track:
+
+- Input data.
+- Derived features.
+- Inference operations.
+- Model version.
+- Output categories.
+- Decision influence.
+- Human review conditions.
+- Data provenance.
+
+## 13.2 Decision contracts
+
+An automated decision may be represented as:
+
+\[
+Decision=f(Data,Model,Policy,Context)
+\]
+
+L0 should verify:
+
+- Permitted input use.
+- Model and dataset provenance.
+- Required decision constraints.
+- Output accuracy conditions.
+- Explanation obligations where applicable.
+- Human review requirements.
+- Retention of decision records.
+- Prohibited inference or discrimination properties.
+
+## 13.3 Inferred sensitive information
+
+A system may infer sensitive attributes without explicitly collecting them.
+
+The inferred attribute must inherit applicable privacy constraints according to the declared policy.
+
+The absence of an explicit field does not prove that the information is absent from the system.
+
+## 13.4 Decision provenance
+
+Every decision should be traceable to:
+
+- Input data.
+- Model version.
+- Relevant features.
+- Policy version.
+- Decision procedure.
+- Applicable authorization.
+- Output.
+- Subsequent action.
+
+This enables L0 to verify whether a decision used information outside its permitted purpose.
+
+---
+
+# 14. Data Sharing, Processors, and Third Parties
+
+Privacy obligations often extend beyond the system that originally collected the information.
+
+L0 must model organizations and components that process information on behalf of or independently from another entity.
+
+## 14.1 Recipient model
+
+Define:
+
+\[
+Recipient=(ID,Role,Jurisdiction,Authority,Obligations,Trust)
+\]
+
+Roles may include:
+
+- Data controller.
+- Data processor.
+- Joint controller.
+- Service provider.
+- Subprocessor.
+- Independent recipient.
+- Research partner.
+
+These roles must be interpreted under the selected legal framework.
+
+## 14.2 Processing agreements
+
+A processing agreement may specify:
+
+- Permitted purposes.
+- Permitted operations.
+- Data categories.
+- Subject categories.
+- Security requirements.
+- Retention.
+- Deletion.
+- Subprocessing.
+- Audit rights.
+- Incident notification.
+- Transfer restrictions.
+
+L0 must represent these as formal contracts where possible.
+
+## 14.3 Downstream obligations
+
+A recipient must not be assumed to inherit all obligations automatically.
+
+The applicable obligations and enforceability must be modeled.
+
+L0 must verify:
+
+- Purpose restrictions.
+- Recipient restrictions.
+- Retention requirements.
+- Deletion propagation.
+- Subprocessor constraints.
+- Audit evidence.
+- Policy version compatibility.
+
+## 14.4 Cross-border transfers
+
+Cross-border processing may require jurisdiction-specific transfer conditions.
+
+L0 must represent:
+
+- Origin jurisdiction.
+- Destination jurisdiction.
+- Applicable legal framework.
+- Transfer mechanism.
+- Required safeguards.
+- Additional processing restrictions.
+- Relevant legal assumptions.
+
+L0 must not infer legal transfer validity solely from the destination's technical security properties.
+
+---
+
+# 15. Privacy-Preserving Architecture
+
+L0 should support verification of architectural techniques that reduce unnecessary exposure of information.
+
+Examples include:
+
+- Data minimization by design.
+- Local processing.
+- Edge computation.
+- Federated learning.
+- Secure aggregation.
+- Tokenization.
+- Pseudonymization.
+- Selective disclosure.
+- Zero-knowledge proofs.
+- Multi-party computation.
+- Trusted execution environments.
+- Encrypted computation.
+
+These techniques are not automatically privacy-preserving in every configuration.
+
+Each must be modeled with its security assumptions, information leakage, and failure behavior.
+
+## 15.1 Local processing
+
+A system may process information locally and disclose only a result.
+
+L0 must verify whether the disclosed result reveals protected information beyond the permitted policy.
+
+Local computation does not automatically guarantee privacy if outputs or metadata leak information.
+
+## 15.2 Federated learning
+
+A federated system may keep raw records local while exchanging updates.
+
+L0 must analyze:
+
+- Update information.
+- Model aggregation.
+- Participant identity.
+- Communication metadata.
+- Gradient leakage.
+- Membership inference.
+- Secure aggregation assumptions.
+- Differential privacy guarantees.
+
+Raw-data locality is not equivalent to information isolation.
+
+## 15.3 Zero-knowledge proofs
+
+A zero-knowledge proof may establish a statement without revealing its witness, relative to its formal security definition and assumptions.
+
+L0 should support verification of:
+
+- Statement correctness.
+- Witness validity.
+- Completeness.
+- Soundness.
+- Zero-knowledge property.
+- Parameter and setup assumptions.
+- Implementation correspondence.
+
+## 15.4 Multi-party computation
+
+L0 must model:
+
+- Participant inputs.
+- Corruption threshold.
+- Collusion assumptions.
+- Communication.
+- Output disclosure.
+- Abort behavior.
+- Security definition.
+- Resource limits.
+
+A secure computation guarantee must be stated relative to the declared adversary model.
+
+---
+
+# 16. Privacy Under Concurrency and Distribution
+
+Privacy properties must survive distributed processing and concurrent execution.
+
+## 16.1 Concurrent processing
+
+L0 must account for:
+
+- Simultaneous consent changes.
+- Concurrent data access.
+- Race conditions in deletion.
+- Retention-expiry races.
+- Policy update races.
+- Concurrent exports.
+- Duplicate processing.
+- Stale authorization state.
+
+A request to withdraw consent may race with an already scheduled processing operation.
+
+The system must define the ordering and effective time of the withdrawal.
+
+## 16.2 Distributed copies
+
+Information may be copied across:
+
+- Replicas.
+- Caches.
+- Queues.
+- Backups.
+- Search indexes.
+- Analytics systems.
+- External processors.
+- Machine-learning pipelines.
+
+Deletion and purpose changes must account for the relevant copies.
+
+FOUNDATION-030 supplies the distributed failure and consistency semantics.
+
+## 16.3 Eventual deletion
+
+A distributed system may not be able to erase every copy instantaneously.
+
+L0 must distinguish:
+
+- Immediate deletion.
+- Scheduled deletion.
+- Eventual deletion.
+- Deletion after synchronization.
+- Deletion blocked by a declared exception.
+- Deletion not confirmed.
+
+A system must not claim deletion completion while relevant downstream obligations remain unresolved.
+
+## 16.4 Privacy-preserving recovery
+
+Recovery must not restore data that was required to be deleted or reintroduce revoked permissions.
+
+L0 must verify:
+
+- Backup restoration behavior.
+- Deletion tombstones.
+- Replication state.
+- Retention metadata.
+- Consent and policy version state.
+- Recovered derived data.
+
+---
+
+# 17. Privacy Impact and Risk Analysis
+
+L0 should support formal privacy risk analysis.
+
+Risk analysis is distinct from proof of compliance.
+
+Define:
+
+\[
+Risk=(Threat,Asset,Impact,Likelihood,Exposure,Mitigation)
+\]
+
+The model must identify:
+
+- Affected subjects.
+- Data categories.
+- Processing purposes.
+- Potential harms.
+- Exposure paths.
+- Adversarial capabilities.
+- Technical and organizational safeguards.
+- Residual uncertainty.
+
+## 17.1 Risk categories
+
+Examples include:
+
+- Unauthorized disclosure.
+- Identity theft.
+- Discrimination.
+- Financial harm.
+- Physical harm.
+- Reputational harm.
+- Behavioral manipulation.
+- Loss of autonomy.
+- Unwanted profiling.
+- Re-identification.
+- Unlawful retention.
+- Loss of control over personal information.
+
+## 17.2 Impact and likelihood
+
+L0 may support quantitative or qualitative risk models.
+
+However, risk scores must not be mistaken for proof of safety.
+
+A low estimated risk does not establish that a prohibited processing operation is permitted.
+
+## 17.3 Privacy impact assessments
+
+L0 should generate structured privacy impact evidence containing:
+
+- System description.
+- Processing purposes.
+- Data categories.
+- Subject categories.
+- Data-flow map.
+- Legal and policy basis.
+- Necessity and proportionality analysis.
+- Threat model.
+- Privacy risks.
+- Mitigations.
+- Residual risks.
+- Evidence gaps.
+
+The result should distinguish verified properties from qualitative assessments.
+
+---
+
+# 18. Privacy Policy Composition and Refinement
+
+Privacy constraints must remain valid across components and transformations.
+
+## 18.1 Privacy contracts
+
+A privacy contract may be defined as:
+
+\[
+PC=(DataScope,Purpose,Operations,Recipients,Retention,Basis,Guarantees,Assumptions)
+\]
+
+A component satisfies its privacy contract only if its behavior remains within the permitted scope.
+
+## 18.2 Composition
+
+For components:
+
+\[
+System=C_1\parallel C_2\parallel\cdots\parallel C_n
+\]
+
+L0 must establish that:
+
+- Data lineage is preserved.
+- Purpose constraints are not widened without authorization.
+- Retention obligations are preserved.
+- Recipient restrictions are respected.
+- Consent dependencies remain valid.
+- Derived data inherits relevant constraints.
+- Deletion obligations propagate correctly.
+
+## 18.3 Privacy-preserving refinement
+
+A concrete implementation may introduce additional copies, caches, logs, or outputs.
+
+The refinement proof must account for these changes.
+
+A transformation that preserves functional outputs may still violate privacy by:
+
+- Retaining additional data.
+- Creating a new identifier.
+- Exposing metadata.
+- Expanding the recipient set.
+- Extending retention.
+- Enabling additional inference.
+
+Functional equivalence is therefore insufficient to establish privacy preservation.
+
+---
+
+# 19. Privacy Verification Techniques
+
+L0 should support multiple analysis strategies.
+
+## 19.1 Data-flow analysis
+
+Track information through:
+
+- Variables.
+- Memory.
+- Files.
+- Messages.
+- Databases.
+- Derived values.
+- Models.
+- External services.
+
+This integrates with FOUNDATION-026 and FOUNDATION-032.
+
+## 19.2 Purpose-flow analysis
+
+Track whether information remains within its authorized purposes.
+
+This requires processing operations to carry purpose identifiers and policy dependencies.
+
+## 19.3 Lifecycle analysis
+
+Analyze collection, use, storage, retention, sharing, and deletion as a state machine.
+
+This integrates with FOUNDATION-031.
+
+## 19.4 Relational privacy analysis
+
+Compare executions under different subject data, consent states, or privacy-relevant conditions.
+
+Useful for:
+
+- Noninterference.
+- Privacy leakage.
+- Data-dependent behavior.
+- Differential privacy verification.
+- Inference analysis.
+
+## 19.5 Model checking
+
+Explore:
+
+- Invalid consent transitions.
+- Unauthorized secondary uses.
+- Retention violations.
+- Incomplete deletion.
+- Unauthorized disclosures.
+- Policy inconsistencies.
+- Downstream propagation failures.
+
+## 19.6 Constraint solving
+
+Use SAT/SMT to establish:
+
+- Policy satisfiability.
+- Purpose compatibility conditions.
+- Data minimization constraints.
+- Retention deadline conditions.
+- Consent-state reachability.
+- Recipient restrictions.
+
+## 19.7 Empirical testing
+
+Testing and auditing may provide evidence about actual system behavior.
+
+However, empirical evidence must remain distinct from universal proof.
+
+---
+
+# 20. Privacy Certificates and Independent Verification
+
+Privacy conclusions must use the certificate architecture in FOUNDATION-019 and FOUNDATION-020.
+
+## 20.1 Privacy certificate structure
+
+```text
+PrivacyCertificate {
+    certificate_version
+    target_identity
+    semantic_model_identity
+    privacy_model_identity
+    policy_identity
+    subject_scope
+    data_scope
+    purpose_scope
+    legal_basis_dependencies
+    consent_dependencies
+    lineage_identity
+    retention_policy
+    recipient_scope
+    deletion_scope
+    threat_model_identity
+    proof_method
+    evidence_payload
+    assumptions
+    resource_record
+    checker_requirements
+}
+```
+
+## 20.2 Certificate categories
+
+L0 should support:
+
+- Data minimization certificate.
+- Purpose limitation certificate.
+- Consent validity certificate.
+- Consent withdrawal certificate.
+- Retention compliance certificate.
+- Deletion completion certificate.
+- Data lineage certificate.
+- Recipient compliance certificate.
+- Privacy-preserving transformation certificate.
+- Anonymization evidence certificate.
+- Differential privacy certificate.
+- Privacy refinement certificate.
+- Data-subject request fulfillment certificate.
+- Privacy policy conformance certificate.
+
+## 20.3 Certificate limitations
+
+A certificate must disclose:
+
+- Incomplete lineage.
+- Unknown downstream copies.
+- Unverified third-party behavior.
+- Jurisdictional assumptions.
+- Cryptographic assumptions.
+- Probabilistic guarantees.
+- Retention exceptions.
+- Incomplete deletion evidence.
+- Unmodeled inference channels.
+
+## 20.4 Privacy result statuses
+
+L0 should support:
+
+- `ProvenPurposeLimited`
+- `ProvenDataMinimized`
+- `ProvenConsentValid`
+- `ProvenConsentWithdrawn`
+- `ProvenRetentionCompliant`
+- `ProvenDeletionComplete`
+- `ProvenLineageComplete`
+- `ProvenRecipientCompliant`
+- `ProvenPrivacyPreserving`
+- `ProvenDifferentialPrivacy`
+- `ProvenPrivacyRefinement`
+- `ConditionalPrivacyProof`
+- `BoundedPrivacyProof`
+- `ConfirmedPrivacyViolation`
+- `PotentialPrivacyViolation`
+- `PartialPrivacyVerification`
+- `Unknown`
+- `Unsupported`
+- `InvalidPrivacyModel`
+- `InvalidPolicy`
+- `ResourceExhausted`
+- `DependencyInvalid`
+
+These statuses may coexist.
+
+---
+
+# 21. `collect` Integration
+
+The `collect` keyword must support privacy-oriented discovery.
+
+Example: find data without a declared purpose.
+
+```text
+collect data_objects
+where processing.exists
+and purpose == NONE
+```
+
+Example: find data retained beyond its declared duration.
+
+```text
+collect records
+where retention.expired
+and not deletion.confirmed
+and not retention.exception.valid
+```
+
+Example: find processing outside a granted consent scope.
+
+```text
+collect operations
+where basis == CONSENT
+and not consent.covers(operation)
+```
+
+Example: discover downstream copies of a deleted object.
+
+```text
+collect descendants(data_object)
+where deletion.required
+and storage.state != DELETED
+```
+
+Example: find data collected but not required for its purpose.
+
+```text
+collect fields
+where collected_for(purpose)
+and not necessary_for(purpose)
+```
+
+## 21.1 Collection requirements
+
+Every privacy collection must identify:
+
+- Target.
+- Privacy model.
+- Policy version.
+- Data scope.
+- Subject scope.
+- Purpose scope.
+- Search strategy.
+- Exploration limits.
+- Completeness status.
+- Evidence-validation status.
+
+## 21.2 Collection outcomes
+
+Possible outcomes:
+
+- Complete collection.
+- Partial collection.
+- Empty collection with proven completeness.
+- Empty collection with incomplete exploration.
+- Resource exhausted.
+- Unsupported processing.
+- Unknown lineage.
+- Unknown legal basis.
+
+No empty result may be interpreted as proof of compliance unless the relevant search domain is complete and sound.
+
+---
+
+# 22. Complexity and Resource Accounting
+
+Privacy analysis can be computationally expensive because information may flow through large graphs of transformations, recipients, and derived datasets.
+
+L0 must use:
+
+\[
+\mathcal R=(T,S,W,D,C,P)
+\]
+
+Additional privacy-specific measures may include:
+
+- Number of data objects.
+- Number of subjects.
+- Number of processing operations.
+- Number of purposes.
+- Number of recipients.
+- Number of lineage edges.
+- Number of policy rules.
+- Number of derived datasets.
+- Number of retention obligations.
+- Number of consent transitions.
+- Number of possible data combinations.
+- Number of privacy queries.
+- Number of relational execution pairs.
+
+## 22.1 Lineage complexity
+
+For a data lineage graph with \(V\) nodes and \(E\) edges, basic graph traversal is generally:
+
+\[
+O(V+E)
+\]
+
+However, purpose compatibility, policy evaluation, relational execution, and re-identification analysis may require substantially more expensive reasoning.
+
+L0 must not treat graph traversal complexity as the total cost of privacy verification.
+
+## 22.2 Privacy accounting
+
+Differential privacy and other budgeted privacy mechanisms require explicit accounting state.
+
+A budget must not be reset merely because a system restarts, changes services, or moves to another database.
+
+The accounting model must include relevant release history and composition dependencies.
+
+---
+
+# 23. Integration with Existing Foundations
+
+| Foundation | Relationship |
+|---|---|
+| 003: Lossless Semantic Tree | Provenance and source identity |
+| 016: Verification Engine | Privacy verification workflow |
+| 019: Proof Certificates | Independent evidence |
+| 021: Semantic Models | Privacy model adequacy |
+| 022: Multi-Level Verification | Cross-component privacy composition |
+| 024: Program Semantics | Processing operation semantics |
+| 026: Memory and Dataflow | Information tracking and storage |
+| 027: Invariants and Contracts | Privacy contracts and obligations |
+| 030: Distributed Systems | Replication, transfer, and deletion propagation |
+| 031: Protocol Verification | Consent, request, and lifecycle state machines |
+| 032: Security Semantics | Confidentiality, authority, and information flow |
+
+FOUNDATION-033 adds privacy-specific constraints without redefining the security semantics of FOUNDATION-032.
+
+---
+
+# 24. Formal Obligations
+
+### PO-033-001: Privacy Model Well-Formedness
+
+The privacy model is structurally and semantically valid.
+
+### PO-033-002: Data Classification
+
+Relevant data objects and derived information have appropriate classifications under the declared policy.
+
+### PO-033-003: Provenance Preservation
+
+Data transformations preserve required provenance and governance dependencies.
+
+### PO-033-004: Purpose Binding
+
+Every in-scope processing operation is associated with an explicit purpose.
+
+### PO-033-005: Purpose Compliance
+
+Every processing operation satisfies the applicable purpose constraints.
+
+### PO-033-006: Data Minimization
+
+Collected and processed information satisfies the declared necessity and minimization requirements.
+
+### PO-033-007: Consent Validity
+
+Consent-based processing is supported by valid, current, appropriately scoped consent evidence.
+
+### PO-033-008: Legal-Basis Validity
+
+Every processing operation has a valid basis under the declared legal and policy framework.
+
+### PO-033-009: Consent Withdrawal
+
+Withdrawal transitions are correctly applied to affected future processing and downstream obligations.
+
+### PO-033-010: Retention Compliance
+
+Information is retained only within its permitted duration or under a valid exception.
+
+### PO-033-011: Deletion Correctness
+
+Deletion operations satisfy the declared deletion semantics across the relevant storage and processing scope.
+
+### PO-033-012: Data-Subject Rights
+
+Request workflows satisfy their applicable scope, authorization, deadline, and completion requirements.
+
+### PO-033-013: Recipient Compliance
+
+Data sharing respects recipient, purpose, retention, and processing restrictions.
+
+### PO-033-014: Re-identification Scope
+
+Anonymization and re-identification claims are evaluated against an explicit adversarial model.
+
+### PO-033-015: Statistical Privacy
+
+Statistical privacy guarantees preserve their mathematical definitions, parameters, and composition accounting.
+
+### PO-033-016: Decision Provenance
+
+Automated profiling and decision operations preserve required data and model provenance.
+
+### PO-033-017: Distributed Privacy Preservation
+
+Replication, recovery, transfer, and deletion behavior preserve declared privacy obligations.
+
+### PO-033-018: Privacy Refinement
+
+Implementation and transformation behavior preserve the applicable privacy contracts.
+
+### PO-033-019: Evidence Validity
+
+Every certified privacy conclusion is independently checked and bound to its exact target, data scope, purpose, policy, and assumptions.
+
+### PO-033-020: Resource and Completeness Honesty
+
+All bounded, approximate, or incomplete analyses disclose their limitations.
+
+---
+
+# 25. Implementation Architecture
+
+The eventual L0 implementation should separate privacy concerns into dedicated subsystems.
+
+## 25.1 Data governance registry
+
+Responsible for:
+
+- Data classifications.
+- Data subjects.
+- Purposes.
+- Legal bases.
+- Recipients.
+- Retention rules.
+- Governance policies.
+
+## 25.2 Provenance and lineage engine
+
+Responsible for:
+
+- Data-flow graphs.
+- Transformation history.
+- Derived data tracking.
+- Recipient propagation.
+- Deletion dependencies.
+- Lineage completeness.
+
+## 25.3 Consent and authorization engine
+
+Responsible for:
+
+- Consent state machines.
+- Consent scope.
+- Withdrawal.
+- Legal-basis references.
+- Processing authorization.
+- Request workflows.
+
+## 25.4 Privacy analysis engine
+
+Responsible for:
+
+- Purpose limitation.
+- Data minimization.
+- Retention analysis.
+- Data-subject rights.
+- Re-identification analysis.
+- Privacy risk assessment.
+
+## 25.5 Statistical privacy engine
+
+Responsible for:
+
+- Differential privacy.
+- Privacy-budget accounting.
+- Statistical disclosure analysis.
+- Composition.
+- Randomized mechanism verification.
+
+## 25.6 Privacy evidence engine
+
+Responsible for:
+
+- Privacy certificates.
+- Independent checking.
+- Lineage validation.
+- Policy dependency closure.
+- Completeness and limitation reporting.
+
+All discovery and analysis components remain untrusted until their conclusions are independently checked.
+
+---
+
+# 26. Research and Development Milestones
+
+**Milestone 1: Privacy model**
+
+- Data subjects.
+- Data objects.
+- Data classifications.
+- Processing operations.
+- Privacy policies.
+
+**Milestone 2: Provenance and lineage**
+
+- Source tracking.
+- Derivation graphs.
+- Copy tracking.
+- Recipient tracking.
+- Lineage completeness.
+
+**Milestone 3: Purpose limitation**
+
+- Purpose declarations.
+- Processing contracts.
+- Primary and secondary uses.
+- Compatibility analysis.
+
+**Milestone 4: Data minimization**
+
+- Necessity constraints.
+- Data reduction.
+- Precision reduction.
+- Unnecessary collection discovery.
+
+**Milestone 5: Consent and legal bases**
+
+- Consent state machines.
+- Consent validity.
+- Withdrawal.
+- Legal-basis profiles.
+- Authorization.
+
+**Milestone 6: Retention and deletion**
+
+- Retention clocks.
+- Expiration.
+- Distributed deletion.
+- Backup handling.
+- Deletion certificates.
+
+**Milestone 7: Data-subject rights**
+
+- Request workflows.
+- Identity verification.
+- Scope resolution.
+- Deadline verification.
+- Completion evidence.
+
+**Milestone 8: Anonymization and re-identification**
+
+- Pseudonymization.
+- Anonymization semantics.
+- Linkage attacks.
+- Re-identification threat models.
+
+**Milestone 9: Statistical privacy**
+
+- Differential privacy.
+- Composition.
+- Privacy accounting.
+- Statistical disclosure analysis.
+
+**Milestone 10: Privacy-preserving architecture**
+
+- Local processing.
+- Federated learning.
+- Secure aggregation.
+- Zero-knowledge proofs.
+- Multi-party computation.
+
+**Milestone 11: Independent certification**
+
+- Privacy certificates.
+- Evidence checking.
+- Lineage validation.
+- Scope and assumption reporting.
+
+---
+
+# 27. Governing Design Invariants
+
+1. Privacy and security remain distinct verification domains.
+2. Every in-scope data object has identifiable provenance or an explicit unknown-provenance status.
+3. Derived information inherits applicable privacy constraints.
+4. Every processing operation has an explicit purpose.
+5. Purpose authorization does not automatically establish every other processing requirement.
+6. Data minimization is evaluated against a declared purpose and necessity criterion.
+7. Consent is a stateful, scoped authorization mechanism, not a permanent Boolean.
+8. Consent withdrawal must trigger the applicable processing and downstream obligations.
+9. Legal bases remain distinct from consent.
+10. Retention and deletion must cover the declared data lifecycle.
+11. Deletion completion cannot be claimed without evidence covering the relevant copies and dependencies.
+12. Pseudonymization is not automatically anonymization.
+13. Anonymization claims require an explicit re-identification threat model.
+14. Statistical privacy guarantees require exact parameter and composition accounting.
+15. Privacy obligations must survive distributed replication and recovery.
+16. Third-party processing must be represented through explicit recipient contracts and assumptions.
+17. Functional equivalence does not automatically imply privacy preservation.
+18. Unknown lineage or unverified downstream processing must remain visible in certification results.
+19. Discovery is not proof.
+20. Every privacy certificate must identify its precise scope, assumptions, policies, and target version.
+
+---
+
+# 28. Final Architectural Principle
+
+**L0 must treat privacy as a formal constraint on the lifecycle, purpose, transformation, retention, and disclosure of information.**
+
+The core privacy question is not merely:
+
+\[
+Who\ can\ access\ this\ data?
+\]
+
+It is also:
+
+\[
+Why\ was\ this\ data\ collected?
+\]
+
+\[
+What\ may\ be\ done\ with\ it?
+\]
+
+\[
+How\ long\ may\ it\ exist?
+\]
+
+\[
+Where\ may\ it\ travel?
+\]
+
+\[
+What\ may\ be\ inferred\ from\ it?
+\]
+
+\[
+When\ must\ it\ be\ removed?
+\]
+
+A system satisfies a privacy contract only when its actual modeled behavior remains within the permitted processing scope and every applicable obligation is fulfilled.
+
+This must remain true across transformations, derived datasets, recipients, distributed replicas, recovery procedures, and implementation changes.
+
+A privacy conclusion must be tied to a declared data model, purpose, policy, legal framework, scope, and independently checked evidence.
+
+**The governing rule is: information must not be collected, processed, retained, derived, disclosed, or reused outside its formally authorized privacy scope.**
+
+# L0-FOUNDATION-033: Privacy Semantics, Data Governance, Consent, and Purpose-Limited Information Processing
+
+**Status:** Research Specification  
+**Layer:** L0 Foundation  
+**Category:** Privacy Semantics and Data Governance  
+**Dependencies:** FOUNDATION-001 through FOUNDATION-032, particularly 003, 016, 019, 021, 022, 024, 026, 027, 030, 031, and 032.
+
+---
+
+# 1. Purpose
+
+This specification defines L0's formal architecture for privacy verification and data governance.
+
+Its purpose is to establish how L0 models, analyzes, verifies, and certifies systems that collect, process, store, transfer, disclose, derive, or delete information about individuals and other protected entities.
+
+Privacy is not equivalent to confidentiality.
+
+Confidentiality concerns whether information is disclosed to unauthorized parties.
+
+Privacy additionally concerns whether information is processed in an authorized, justified, proportionate, transparent, and appropriately limited manner.
+
+A system can preserve confidentiality while violating privacy.
+
+Examples:
+
+- Collecting information without a permitted purpose.
+- Retaining information longer than authorized.
+- Using information for a secondary purpose without an applicable authorization.
+- Combining datasets in a way that enables re-identification.
+- Inferring sensitive attributes from otherwise ordinary data.
+- Sharing information with an unauthorized recipient.
+- Failing to honor a valid deletion obligation.
+- Processing information after consent has been withdrawn when consent is the applicable legal basis.
+- Using information beyond the scope communicated to the individual.
+
+L0 must represent these conditions as formal properties.
+
+## 1.1 Core requirements
+
+L0 must support:
+
+1. Formal representation of personal and sensitive information.
+2. Data provenance and lineage tracking.
+3. Purpose specification and purpose limitation.
+4. Data minimization verification.
+5. Consent representation and lifecycle verification.
+6. Legal-basis and authorization modeling.
+7. Retention and deletion verification.
+8. Data-subject rights and request workflows.
+9. Data sharing and recipient constraints.
+10. Cross-system and cross-border data-flow modeling.
+11. Privacy-preserving transformations.
+12. Re-identification and inference-risk analysis.
+13. Statistical privacy and differential privacy.
+14. Privacy-preserving system composition.
+15. Privacy impact analysis.
+16. Independently checkable privacy evidence.
+17. Explicit treatment of uncertainty and incomplete data lineage.
+
+The system must distinguish a privacy policy from the actual behavior of the system.
+
+A policy document does not prove that an implementation follows the policy.
+
+## 1.2 Privacy verification pipeline
+
+\[
+\text{Data Sources}
+\rightarrow
+\text{Data Classification}
+\rightarrow
+\text{Purpose Model}
+\rightarrow
+\text{Processing Rules}
+\rightarrow
+\text{Privacy Analysis}
+\rightarrow
+\text{Evidence}
+\rightarrow
+\text{Certification}
+\]
+
+Every stage must preserve target identity, provenance, assumptions, and scope.
+
+---
+
+# 2. Fundamental Privacy Model
+
+L0 represents a privacy model as:
+
+\[
+\mathcal P_v=
+(D,S,U,R,C,B,G,O,\Gamma,V)
+\]
+
+Where:
+
+| Symbol | Meaning |
+|---|---|
+| \(D\) | Data objects and datasets |
+| \(S\) | Data subjects and affected entities |
+| \(U\) | Processing uses and operations |
+| \(R\) | Purposes and permitted recipients |
+| \(C\) | Consent and authorization state |
+| \(B\) | Legal and organizational bases |
+| \(G\) | Governance rules and obligations |
+| \(O\) | Observable processing behavior |
+| \(\Gamma\) | Assumptions and environmental constraints |
+| \(V\) | Model and policy version |
+
+The privacy model must connect to FOUNDATION-032's security model.
+
+\[
+PrivacyModel\rightarrow SecurityModel\rightarrow SemanticModel
+\]
+
+Security establishes protection and authority constraints. Privacy establishes constraints on the permitted processing of information.
+
+Neither is sufficient by itself.
+
+## 2.1 Privacy properties
+
+L0 must support at least:
+
+- Purpose limitation.
+- Data minimization.
+- Processing transparency.
+- Consent validity.
+- Lawful processing.
+- Storage limitation.
+- Accuracy obligations.
+- Access and correction rights.
+- Deletion obligations.
+- Portability obligations.
+- Recipient limitation.
+- Retention compliance.
+- Privacy-preserving disclosure.
+- Re-identification resistance.
+- Data-subject rights fulfillment.
+- Privacy policy conformance.
+- Accountability and auditability.
+
+These properties must be separately specified.
+
+For example:
+
+\[
+Confidentiality\not\Rightarrow PurposeLimitation
+\]
+
+\[
+Anonymization\not\Rightarrow ReidentificationResistance
+\]
+
+\[
+ConsentObtained\not\Rightarrow ProcessingLawful
+\]
+
+\[
+DeletionRequested\not\Rightarrow DeletionCompleted
+\]
+
+---
+
+# 3. Data Subjects and Protected Information
+
+## 3.1 Data subjects
+
+A data subject is an entity to whom information relates.
+
+Define:
+
+\[
+Subject=(ID,IdentityScope,Relationships,Jurisdiction,PolicyContext)
+\]
+
+The identity scope may be pseudonymous or indirect.
+
+L0 must not require a directly identifiable individual for information to be considered potentially personal.
+
+Information can relate to a subject through:
+
+- Direct identifiers.
+- Indirect identifiers.
+- Persistent pseudonyms.
+- Behavioral patterns.
+- Device identifiers.
+- Location records.
+- Derived attributes.
+- Inferred characteristics.
+- Combinations of otherwise non-identifying data.
+
+The model must support multiple subjects being associated with a single dataset and multiple datasets being associated with one subject.
+
+## 3.2 Data objects
+
+Define:
+
+\[
+DataObject=
+(ID,Representation,Classification,Subjects,Provenance,State)
+\]
+
+A data object may be:
+
+- A raw record.
+- A structured database entry.
+- A document.
+- A message.
+- A media object.
+- A derived feature.
+- An aggregate.
+- A model parameter.
+- A statistical result.
+- An inferred attribute.
+- A backup.
+- A cache entry.
+- A log record.
+
+Privacy classification must apply to derived information as well as directly collected information.
+
+A model output can reveal information about its training data even when it contains no explicit source record.
+
+## 3.3 Data classification
+
+L0 should support configurable classifications, including:
+
+- Public information.
+- Ordinary personal information.
+- Sensitive personal information.
+- Special-category information under a specified legal framework.
+- Financial information.
+- Health-related information.
+- Biometric information.
+- Authentication information.
+- Location information.
+- Children's information.
+- Confidential organizational information.
+
+These categories must not be treated as universally interchangeable.
+
+Classification depends on the applicable policy and jurisdiction.
+
+## 3.4 Derived and inferred data
+
+A derived value must retain its relationship to the information from which it was produced.
+
+If:
+
+\[
+y=f(x_1,x_2,\ldots,x_n)
+\]
+
+then the provenance of \(y\) must identify its source dependencies.
+
+The system must not assume that derived information is automatically anonymous or exempt from privacy controls.
+
+Inferences may reveal protected attributes even when those attributes were never explicitly collected.
+
+---
+
+# 4. Data Provenance and Lineage
+
+Privacy verification depends on knowing where information originated and where it went.
+
+L0 must extend the provenance architecture from FOUNDATION-003 and FOUNDATION-019.
+
+## 4.1 Data lineage graph
+
+Define:
+
+\[
+\mathcal L=(N,E)
+\]
+
+Where:
+
+- \(N\) contains data objects and processing operations.
+- \(E\) contains derivation, transfer, transformation, storage, and deletion relationships.
+
+Possible edge types:
+
+- CollectedFrom.
+- DerivedFrom.
+- TransformedBy.
+- CopiedTo.
+- SharedWith.
+- StoredAt.
+- ExportedTo.
+- AggregatedInto.
+- InferredFrom.
+- DeletedFrom.
+- RetainedBy.
+- ReidentifiedThrough.
+
+The graph must preserve identity across transformations where a justified correspondence exists.
+
+## 4.2 Provenance completeness
+
+L0 must distinguish:
+
+- Complete lineage.
+- Partial lineage.
+- Unknown lineage.
+- Untracked processing.
+- Conflicting lineage evidence.
+
+A dataset cannot be certified as fully governed if relevant downstream copies are unknown.
+
+## 4.3 Provenance propagation
+
+A transformation must preserve relevant privacy metadata.
+
+For:
+
+\[
+y=f(x)
+\]
+
+the output must receive applicable:
+
+- Source provenance.
+- Purpose constraints.
+- Retention constraints.
+- Recipient restrictions.
+- Consent dependencies.
+- Legal-basis dependencies.
+- Security classifications.
+- Deletion dependencies.
+
+The exact propagation rules depend on the transformation and applicable policy.
+
+For example, a genuinely irreversible aggregate may have different obligations from a row-level copy, but the transformation must establish that distinction.
+
+## 4.4 Provenance integrity
+
+L0 must verify that provenance records cannot be silently altered to make unauthorized processing appear legitimate.
+
+This may require:
+
+- Cryptographic integrity.
+- Append-only audit records.
+- Signed processing events.
+- Trusted timestamps.
+- Independent audit evidence.
+
+Cryptographic protection of provenance is a security mechanism, not proof that the recorded events accurately describe reality.
+
+---
+
+# 5. Purpose Specification and Purpose Limitation
+
+Purpose limitation is a central privacy property.
+
+A system must identify why information is collected and how it may be used.
+
+Define:
+
+\[
+Purpose=(ID,Description,Scope,Operations,Subjects,Recipients,Duration)
+\]
+
+A purpose must be machine-interpretable to the extent required for formal verification.
+
+## 5.1 Purpose-bound processing
+
+Define a processing operation:
+
+\[
+Operation=(Actor,Data,Action,Purpose,Recipient,Context)
+\]
+
+An operation is permitted only when its purpose and context satisfy the applicable governance rules.
+
+\[
+Allowed(op)\iff
+PurposeCompatible(op)
+\land AuthorityValid(op)
+\land ConditionsSatisfied(op)
+\]
+
+This is a simplified governing condition. Legal-basis, consent, retention, and other requirements must also be checked where applicable.
+
+## 5.2 Primary and secondary purposes
+
+L0 must distinguish:
+
+- Original collection purpose.
+- Primary processing purpose.
+- Secondary processing purpose.
+- Compatible secondary purpose.
+- Incompatible secondary purpose.
+- Research purpose.
+- Operational purpose.
+- Security purpose.
+- Legal compliance purpose.
+
+A secondary use cannot be assumed permitted merely because the information was originally collected lawfully.
+
+## 5.3 Purpose compatibility
+
+Purpose compatibility must be evaluated using explicit criteria.
+
+Potential criteria include:
+
+- Relationship to the original purpose.
+- Context of collection.
+- Reasonable expectations.
+- Sensitivity of the information.
+- Potential consequences.
+- Safeguards.
+- Applicable legal rules.
+
+L0 must not invent a universal numerical compatibility score.
+
+Where a legal framework defines qualitative or jurisdiction-specific tests, those must be represented in the corresponding policy profile.
+
+## 5.4 Purpose binding
+
+Every processing operation must carry an identifiable purpose reference.
+
+An operation with no declared purpose may be classified as:
+
+- Unspecified purpose.
+- Unmapped operation.
+- Unsupported processing.
+- Potential policy violation.
+
+A purpose label must not become a decorative metadata field that has no effect on authorization or verification.
+
+---
+
+# 6. Data Minimization
+
+Data minimization requires limiting information collection and processing to what is necessary for the declared purpose.
+
+L0 must formalize both collection-time and processing-time minimization.
+
+## 6.1 Necessity model
+
+Define:
+
+\[
+Necessary(d,p)
+\]
+
+to mean that data element \(d\) is required under the declared necessity criterion for purpose \(p\).
+
+The criterion must be explicitly defined.
+
+A simplified policy may require:
+
+\[
+CollectedData(p)\subseteq RequiredData(p)
+\]
+
+Real systems may require more nuanced conditions, such as conditional fields or alternative sufficient datasets.
+
+## 6.2 Minimization strategies
+
+L0 should support verification of:
+
+- Field elimination.
+- Reduced precision.
+- Shortened observation windows.
+- Aggregation.
+- Local processing.
+- Sampling.
+- Pseudonymization.
+- Selective disclosure.
+- Purpose-specific feature extraction.
+- Retention reduction.
+
+Each transformation must have formal semantics.
+
+## 6.3 Data minimization proof
+
+A minimization proof should establish:
+
+1. The purpose's required outputs.
+2. The inputs used to produce them.
+3. The necessity relation.
+4. The effect of removing or reducing data.
+5. The remaining processing behavior.
+6. Any introduced uncertainty or loss of accuracy.
+
+A system must not claim minimization solely because it collects fewer fields than another system.
+
+The relevant question is whether the collected information is justified by the declared purpose and policy.
+
+## 6.4 Overcollection
+
+L0 must detect information that:
+
+- Is collected but never used.
+- Is used only for undeclared purposes.
+- Is retained without a valid requirement.
+- Is duplicated unnecessarily.
+- Is more precise than necessary.
+- Is collected from unrelated sources without justification.
+
+An unused field is a candidate minimization issue, not automatically a legal violation.
+
+---
+
+# 7. Consent Semantics
+
+Consent is one possible basis for permitted processing, not a universal requirement for every processing operation.
+
+L0 must model consent explicitly and distinguish it from other legal or organizational authorization mechanisms.
+
+## 7.1 Consent object
+
+Define:
+
+\[
+Consent=
+(ID,Subject,Purpose,DataScope,Recipient,Time,State,Version)
+\]
+
+The object records:
+
+- Who provided consent.
+- Which purpose it covers.
+- Which information it covers.
+- Which recipients are covered.
+- When it became effective.
+- Its current state.
+- Which policy version governed it.
+
+## 7.2 Consent states
+
+L0 should support:
+
+- NotRequested.
+- Requested.
+- Granted.
+- Refused.
+- Withdrawn.
+- Expired.
+- Superseded.
+- Invalidated.
+- Unknown.
+
+Transitions must be explicit.
+
+For example:
+
+\[
+Requested\rightarrow Granted
+\]
+
+\[
+Granted\rightarrow Withdrawn
+\]
+
+\[
+Granted\rightarrow Expired
+\]
+
+A withdrawn consent must not silently return to the granted state.
+
+A new consent event may establish a new authorization under a new version.
+
+## 7.3 Consent validity
+
+A consent validity contract may require:
+
+\[
+ValidConsent(c)=
+Specific(c)
+\land Informed(c)
+\land FreelyGiven(c)
+\land Unambiguous(c)
+\land Current(c)
+\]
+
+The applicable requirements depend on the legal framework and context.
+
+L0 must not treat a Boolean database field such as `consent=true` as sufficient proof of valid consent.
+
+## 7.4 Granularity
+
+Consent may apply to:
+
+- A specific purpose.
+- A category of purposes.
+- A particular dataset.
+- A recipient.
+- A processing operation.
+- A defined duration.
+- A particular data category.
+
+L0 must support granular consent and verify that processing does not exceed its declared scope.
+
+## 7.5 Withdrawal
+
+Withdrawal must be modeled as an event with defined consequences.
+
+The system must identify:
+
+- When withdrawal becomes effective.
+- Which future operations are prohibited.
+- Which processing may continue under another valid basis.
+- Which downstream recipients must be notified.
+- Which derived data must be addressed.
+- Which retention obligations remain.
+- Which records must be preserved for accountability.
+
+Withdrawal does not necessarily mean every record must be immediately erased. That depends on the applicable legal basis, retention obligations, and processing context.
+
+## 7.6 Consent and other legal bases
+
+L0 must represent consent separately from other legal bases.
+
+A legal-basis object may be:
+
+\[
+Basis=(ID,Framework,Ground,Scope,Conditions,Authority,Version)
+\]
+
+Possible grounds depend on the applicable framework.
+
+Examples may include:
+
+- Consent.
+- Contractual necessity.
+- Legal obligation.
+- Vital interests.
+- Public task.
+- Legitimate interests.
+
+These examples must not be interpreted as universally available or equivalent legal bases.
+
+The policy profile must determine their applicability.
+
+## 7.7 Consent evidence
+
+Evidence may include:
+
+- Consent event.
+- Presented notice version.
+- Subject identity or pseudonymous reference.
+- Timestamp.
+- Scope.
+- Interface state.
+- Withdrawal event.
+- Applicable policy version.
+
+A recorded click is evidence of an event, not conclusive proof that every legal requirement for consent was satisfied.
+
+---
+
+# 8. Data Processing Lifecycle
+
+L0 must represent the full lifecycle of information.
+
+\[
+Collect
+\rightarrow
+Receive
+\rightarrow
+Validate
+\rightarrow
+Process
+\rightarrow
+Store
+\rightarrow
+Use
+\rightarrow
+Share
+\rightarrow
+Retain
+\rightarrow
+Delete
+\]
+
+Not every data object follows every stage.
+
+The lifecycle model must support branching, duplication, derivation, and independent downstream copies.
+
+## 8.1 Collection
+
+Collection contracts must identify:
+
+- Source.
+- Subject scope.
+- Data categories.
+- Purpose.
+- Legal basis.
+- Collection method.
+- Notice requirements.
+- Required precision.
+- Retention policy.
+
+## 8.2 Processing
+
+Processing includes operations such as:
+
+- Reading.
+- Updating.
+- Combining.
+- Sorting.
+- Classifying.
+- Analyzing.
+- Inferring.
+- Transforming.
+- Profiling.
+- Exporting.
+- Disclosing.
+
+L0 must treat processing as an explicit semantic event.
+
+## 8.3 Storage
+
+Storage contracts must identify:
+
+- Location.
+- Security domain.
+- Data classification.
+- Retention period.
+- Backup behavior.
+- Replication behavior.
+- Access restrictions.
+- Deletion mechanisms.
+
+Storage includes temporary and derived representations when they remain relevant to the privacy model.
+
+## 8.4 Sharing and disclosure
+
+A disclosure contract should identify:
+
+\[
+Disclosure=(Data,Sender,Recipient,Purpose,Basis,Conditions,Retention)
+\]
+
+L0 must verify:
+
+- Recipient authorization.
+- Purpose compatibility.
+- Data scope.
+- Required safeguards.
+- Retention obligations.
+- Downstream use constraints.
+
+Sending information to an authorized recipient does not automatically authorize every subsequent use.
+
+## 8.5 Deletion
+
+Deletion must be defined as a semantic operation with explicit postconditions.
+
+\[
+Delete(d)
+\]
+
+The required result depends on the storage and processing model.
+
+Possible deletion outcomes:
+
+- Logical deletion.
+- Physical erasure.
+- Cryptographic erasure.
+- Removal from active systems.
+- Removal from replicas.
+- Expiration from backups.
+- De-identification.
+- Irreversible destruction.
+
+These outcomes are not equivalent.
+
+## 8.6 Deletion completeness
+
+A deletion obligation may require:
+
+\[
+Deleted(d)\implies
+\neg AccessibleThroughDeclaredScope(d)
+\]
+
+A stronger requirement may include downstream copies and derived records.
+
+L0 must track:
+
+- Active databases.
+- Replicas.
+- Caches.
+- Logs.
+- Backups.
+- Search indexes.
+- Data warehouses.
+- Exported copies.
+- Derived datasets.
+- Model training artifacts.
+
+The deletion policy must specify which representations are covered and which exceptions apply.
+
+A deletion certificate cannot claim universal erasure if untracked copies may exist.
+
+---
+
+# 9. Retention and Storage Limitation
+
+Retention policies specify how long information may be kept and under which conditions.
+
+Define:
+
+\[
+Retention=(DataScope,Purpose,StartEvent,Duration,ExpiryAction,Exceptions)
+\]
+
+## 9.1 Retention clocks
+
+L0 must support different retention start events:
+
+- Collection time.
+- Last use.
+- Contract completion.
+- Account closure.
+- Transaction completion.
+- Legal event.
+- Explicit policy activation.
+
+The start event must be unambiguous.
+
+## 9.2 Retention conditions
+
+Retention may be:
+
+- Time-based.
+- Event-based.
+- Purpose-based.
+- Legally required.
+- Conditional on an active relationship.
+- Subject to preservation or litigation holds.
+
+The applicable rules must be explicit.
+
+## 9.3 Expiration obligations
+
+When a retention condition expires, the system must perform the required action.
+
+Possible actions:
+
+- Delete.
+- Anonymize.
+- Archive under restricted access.
+- Reassess the legal basis.
+- Transfer to an authorized retention domain.
+
+An expired retention period must not silently reset merely because the record was accessed or copied.
+
+## 9.4 Retention verification
+
+L0 must verify:
+
+1. Correct retention start.
+2. Correct duration or event condition.
+3. Correct expiry evaluation.
+4. Correct downstream propagation.
+5. Correct deletion or archival action.
+6. Validity of any exception.
+7. Evidence of completion.
+
+---
+
+# 10. Data-Subject Rights and Request Verification
+
+L0 must support formal verification of workflows that respond to requests from data subjects.
+
+The applicable rights depend on the jurisdiction and legal framework.
+
+Possible request categories include:
+
+- Access.
+- Rectification.
+- Erasure.
+- Restriction.
+- Portability.
+- Objection.
+- Consent withdrawal.
+- Review of certain automated decisions.
+
+## 10.1 Request model
+
+Define:
+
+\[
+Request=(ID,Subject,Right,Scope,Submitted,Status,Deadline,Decision)
+\]
+
+The lifecycle may include:
+
+```text
+SUBMITTED
+  -> IDENTITY_VERIFICATION
+  -> SCOPE_RESOLUTION
+  -> REVIEW
+  -> APPROVED / PARTIALLY_APPROVED / REJECTED
+  -> EXECUTION
+  -> CONFIRMATION
+  -> CLOSED
+```
+
+Failure and exception states must be explicit.
+
+## 10.2 Identity verification
+
+The system must establish sufficient confidence that the requester is authorized to exercise the relevant right.
+
+However, verification itself must not require unnecessary collection of additional personal information.
+
+The verification process is subject to data minimization and purpose limitation.
+
+## 10.3 Request completeness
+
+A request is complete only when the required operations have been performed and evidenced.
+
+For an access request, this may require identifying all relevant information within the declared search scope.
+
+For a deletion request, this may require addressing relevant downstream copies and recipients.
+
+A request marked `Completed` in an application database does not establish that its obligations were fulfilled.
+
+## 10.4 Exceptions
+
+Some requests may be limited by applicable legal obligations or exceptions.
+
+L0 must represent exceptions as explicit policy conditions.
+
+It must not assume that every request is automatically granted or automatically rejected.
+
+## 10.5 Deadline verification
+
+A request contract may impose a response deadline.
+
+L0 must distinguish:
+
+- Submission time.
+- Valid receipt time.
+- Identity verification time.
+- Deadline calculation.
+- Extension conditions.
+- Completion time.
+
+Time semantics must be explicit and consistent with the applicable legal framework.
+
+---
+
+# 11. Pseudonymization, Anonymization, and Re-identification
+
+Privacy-preserving transformations require precise definitions.
+
+## 11.1 Pseudonymization
+
+Pseudonymization replaces direct identifiers with alternative identifiers.
+
+It does not necessarily remove the ability to associate information with a subject.
+
+L0 must track:
+
+- Pseudonym generation.
+- Mapping tables.
+- Re-identification keys.
+- Access restrictions.
+- Key separation.
+- Linkability.
+- Retention of auxiliary information.
+
+Pseudonymized information may remain personal information under applicable legal frameworks.
+
+## 11.2 Anonymization
+
+Anonymization aims to prevent information from being associated with an identifiable subject under a declared threat model and standard.
+
+L0 must not treat removal of names as sufficient evidence of anonymization.
+
+Re-identification may be possible through:
+
+- Auxiliary datasets.
+- Rare attributes.
+- Linkage attacks.
+- Behavioral patterns.
+- Repeated queries.
+- Model inversion.
+- Membership inference.
+- External observations.
+
+## 11.3 Re-identification model
+
+Define:
+
+\[
+ReID=(Dataset,AuxiliaryInfo,Adversary,Method,SuccessCriterion)
+\]
+
+The model must specify:
+
+- Available auxiliary information.
+- Adversarial knowledge.
+- Computational resources.
+- Permitted queries.
+- Success probability or criterion.
+- Relevant population.
+
+A re-identification guarantee is always relative to the modeled conditions.
+
+## 11.4 Anonymization evidence
+
+A certificate must identify:
+
+- Transformation.
+- Input data.
+- Output data.
+- Threat model.
+- Auxiliary-information assumptions.
+- Re-identification criterion.
+- Known limitations.
+- Independent validation.
+
+L0 must not issue an unconditional anonymization claim based only on a transformation name.
+
+---
+
+# 12. Statistical Privacy and Differential Privacy
+
+L0 must support formal privacy properties for aggregate and statistical data release.
+
+## 12.1 Statistical disclosure
+
+Aggregate outputs may reveal information about individuals when:
+
+- Groups are too small.
+- Queries overlap.
+- Rare attributes are exposed.
+- Repeated releases enable differencing.
+- Auxiliary data enables linkage.
+
+The verifier must analyze the release process, not just the final output format.
+
+## 12.2 Differential privacy
+
+L0 should support differential privacy as a formal probabilistic guarantee.
+
+A randomized mechanism \(M\) is \((\epsilon,\delta)\)-differentially private when, for neighboring datasets \(D,D'\) and measurable output sets \(S\):
+
+\[
+Pr[M(D)\in S]
+\leq
+e^\epsilon Pr[M(D')\in S]+\delta
+\]
+
+The neighboring-dataset relation must be explicitly defined.
+
+It may represent:
+
+- Add/remove one individual.
+- Replace one individual's record.
+- Another declared adjacency relation.
+
+These definitions produce different privacy guarantees.
+
+## 12.3 Privacy parameters
+
+The certificate must identify:
+
+- \(\epsilon\).
+- \(\delta\).
+- Adjacency definition.
+- Mechanism.
+- Randomness assumptions.
+- Dataset scope.
+- Query scope.
+- Composition history.
+- Implementation correspondence.
+
+The parameters must not be treated as interchangeable with a universal privacy score.
+
+## 12.4 Composition
+
+Multiple differentially private operations consume a privacy budget.
+
+L0 must support formal composition analysis.
+
+For a sequence of mechanisms:
+
+\[
+M_1,M_2,\ldots,M_n
+\]
+
+the combined privacy guarantee must be derived using an applicable composition theorem.
+
+The system must track privacy loss across repeated releases and linked datasets.
+
+## 12.5 Randomness and implementation
+
+A mathematical proof about an ideal randomized mechanism does not automatically prove that its implementation uses suitable randomness.
+
+L0 must distinguish:
+
+- Mechanism-level proof.
+- Randomness-source assumptions.
+- Implementation correctness.
+- Runtime side-channel behavior.
+- Privacy accounting correctness.
+
+## 12.6 Other statistical privacy models
+
+L0 may also support:
+
+- \(k\)-anonymity.
+- \(l\)-diversity.
+- \(t\)-closeness.
+- Statistical disclosure control.
+- Mutual-information leakage.
+- Information-theoretic privacy.
+- Computational privacy definitions.
+
+Each model must have explicit semantics and known limitations.
+
+For example, satisfying \(k\)-anonymity alone does not establish resistance to every form of attribute disclosure or linkage attack.
+
+---
+
+# 13. Automated Decision-Making and Profiling
+
+Systems may derive profiles or make decisions based on personal information.
+
+L0 must represent these operations explicitly.
+
+## 13.1 Profiling model
+
+Define:
+
+\[
+Profile=(Inputs,Features,Model,Output,Subject,Purpose)
+\]
+
+The model must track:
+
+- Input data.
+- Derived features.
+- Inference operations.
+- Model version.
+- Output categories.
+- Decision influence.
+- Human review conditions.
+- Data provenance.
+
+## 13.2 Decision contracts
+
+An automated decision may be represented as:
+
+\[
+Decision=f(Data,Model,Policy,Context)
+\]
+
+L0 should verify:
+
+- Permitted input use.
+- Model and dataset provenance.
+- Required decision constraints.
+- Output accuracy conditions.
+- Explanation obligations where applicable.
+- Human review requirements.
+- Retention of decision records.
+- Prohibited inference or discrimination properties.
+
+## 13.3 Inferred sensitive information
+
+A system may infer sensitive attributes without explicitly collecting them.
+
+The inferred attribute must inherit applicable privacy constraints according to the declared policy.
+
+The absence of an explicit field does not prove that the information is absent from the system.
+
+## 13.4 Decision provenance
+
+Every decision should be traceable to:
+
+- Input data.
+- Model version.
+- Relevant features.
+- Policy version.
+- Decision procedure.
+- Applicable authorization.
+- Output.
+- Subsequent action.
+
+This enables L0 to verify whether a decision used information outside its permitted purpose.
+
+---
+
+# 14. Data Sharing, Processors, and Third Parties
+
+Privacy obligations often extend beyond the system that originally collected the information.
+
+L0 must model organizations and components that process information on behalf of or independently from another entity.
+
+## 14.1 Recipient model
+
+Define:
+
+\[
+Recipient=(ID,Role,Jurisdiction,Authority,Obligations,Trust)
+\]
+
+Roles may include:
+
+- Data controller.
+- Data processor.
+- Joint controller.
+- Service provider.
+- Subprocessor.
+- Independent recipient.
+- Research partner.
+
+These roles must be interpreted under the selected legal framework.
+
+## 14.2 Processing agreements
+
+A processing agreement may specify:
+
+- Permitted purposes.
+- Permitted operations.
+- Data categories.
+- Subject categories.
+- Security requirements.
+- Retention.
+- Deletion.
+- Subprocessing.
+- Audit rights.
+- Incident notification.
+- Transfer restrictions.
+
+L0 must represent these as formal contracts where possible.
+
+## 14.3 Downstream obligations
+
+A recipient must not be assumed to inherit all obligations automatically.
+
+The applicable obligations and enforceability must be modeled.
+
+L0 must verify:
+
+- Purpose restrictions.
+- Recipient restrictions.
+- Retention requirements.
+- Deletion propagation.
+- Subprocessor constraints.
+- Audit evidence.
+- Policy version compatibility.
+
+## 14.4 Cross-border transfers
+
+Cross-border processing may require jurisdiction-specific transfer conditions.
+
+L0 must represent:
+
+- Origin jurisdiction.
+- Destination jurisdiction.
+- Applicable legal framework.
+- Transfer mechanism.
+- Required safeguards.
+- Additional processing restrictions.
+- Relevant legal assumptions.
+
+L0 must not infer legal transfer validity solely from the destination's technical security properties.
+
+---
+
+# 15. Privacy-Preserving Architecture
+
+L0 should support verification of architectural techniques that reduce unnecessary exposure of information.
+
+Examples include:
+
+- Data minimization by design.
+- Local processing.
+- Edge computation.
+- Federated learning.
+- Secure aggregation.
+- Tokenization.
+- Pseudonymization.
+- Selective disclosure.
+- Zero-knowledge proofs.
+- Multi-party computation.
+- Trusted execution environments.
+- Encrypted computation.
+
+These techniques are not automatically privacy-preserving in every configuration.
+
+Each must be modeled with its security assumptions, information leakage, and failure behavior.
+
+## 15.1 Local processing
+
+A system may process information locally and disclose only a result.
+
+L0 must verify whether the disclosed result reveals protected information beyond the permitted policy.
+
+Local computation does not automatically guarantee privacy if outputs or metadata leak information.
+
+## 15.2 Federated learning
+
+A federated system may keep raw records local while exchanging updates.
+
+L0 must analyze:
+
+- Update information.
+- Model aggregation.
+- Participant identity.
+- Communication metadata.
+- Gradient leakage.
+- Membership inference.
+- Secure aggregation assumptions.
+- Differential privacy guarantees.
+
+Raw-data locality is not equivalent to information isolation.
+
+## 15.3 Zero-knowledge proofs
+
+A zero-knowledge proof may establish a statement without revealing its witness, relative to its formal security definition and assumptions.
+
+L0 should support verification of:
+
+- Statement correctness.
+- Witness validity.
+- Completeness.
+- Soundness.
+- Zero-knowledge property.
+- Parameter and setup assumptions.
+- Implementation correspondence.
+
+## 15.4 Multi-party computation
+
+L0 must model:
+
+- Participant inputs.
+- Corruption threshold.
+- Collusion assumptions.
+- Communication.
+- Output disclosure.
+- Abort behavior.
+- Security definition.
+- Resource limits.
+
+A secure computation guarantee must be stated relative to the declared adversary model.
+
+---
+
+# 16. Privacy Under Concurrency and Distribution
+
+Privacy properties must survive distributed processing and concurrent execution.
+
+## 16.1 Concurrent processing
+
+L0 must account for:
+
+- Simultaneous consent changes.
+- Concurrent data access.
+- Race conditions in deletion.
+- Retention-expiry races.
+- Policy update races.
+- Concurrent exports.
+- Duplicate processing.
+- Stale authorization state.
+
+A request to withdraw consent may race with an already scheduled processing operation.
+
+The system must define the ordering and effective time of the withdrawal.
+
+## 16.2 Distributed copies
+
+Information may be copied across:
+
+- Replicas.
+- Caches.
+- Queues.
+- Backups.
+- Search indexes.
+- Analytics systems.
+- External processors.
+- Machine-learning pipelines.
+
+Deletion and purpose changes must account for the relevant copies.
+
+FOUNDATION-030 supplies the distributed failure and consistency semantics.
+
+## 16.3 Eventual deletion
+
+A distributed system may not be able to erase every copy instantaneously.
+
+L0 must distinguish:
+
+- Immediate deletion.
+- Scheduled deletion.
+- Eventual deletion.
+- Deletion after synchronization.
+- Deletion blocked by a declared exception.
+- Deletion not confirmed.
+
+A system must not claim deletion completion while relevant downstream obligations remain unresolved.
+
+## 16.4 Privacy-preserving recovery
+
+Recovery must not restore data that was required to be deleted or reintroduce revoked permissions.
+
+L0 must verify:
+
+- Backup restoration behavior.
+- Deletion tombstones.
+- Replication state.
+- Retention metadata.
+- Consent and policy version state.
+- Recovered derived data.
+
+---
+
+# 17. Privacy Impact and Risk Analysis
+
+L0 should support formal privacy risk analysis.
+
+Risk analysis is distinct from proof of compliance.
+
+Define:
+
+\[
+Risk=(Threat,Asset,Impact,Likelihood,Exposure,Mitigation)
+\]
+
+The model must identify:
+
+- Affected subjects.
+- Data categories.
+- Processing purposes.
+- Potential harms.
+- Exposure paths.
+- Adversarial capabilities.
+- Technical and organizational safeguards.
+- Residual uncertainty.
+
+## 17.1 Risk categories
+
+Examples include:
+
+- Unauthorized disclosure.
+- Identity theft.
+- Discrimination.
+- Financial harm.
+- Physical harm.
+- Reputational harm.
+- Behavioral manipulation.
+- Loss of autonomy.
+- Unwanted profiling.
+- Re-identification.
+- Unlawful retention.
+- Loss of control over personal information.
+
+## 17.2 Impact and likelihood
+
+L0 may support quantitative or qualitative risk models.
+
+However, risk scores must not be mistaken for proof of safety.
+
+A low estimated risk does not establish that a prohibited processing operation is permitted.
+
+## 17.3 Privacy impact assessments
+
+L0 should generate structured privacy impact evidence containing:
+
+- System description.
+- Processing purposes.
+- Data categories.
+- Subject categories.
+- Data-flow map.
+- Legal and policy basis.
+- Necessity and proportionality analysis.
+- Threat model.
+- Privacy risks.
+- Mitigations.
+- Residual risks.
+- Evidence gaps.
+
+The result should distinguish verified properties from qualitative assessments.
+
+---
+
+# 18. Privacy Policy Composition and Refinement
+
+Privacy constraints must remain valid across components and transformations.
+
+## 18.1 Privacy contracts
+
+A privacy contract may be defined as:
+
+\[
+PC=(DataScope,Purpose,Operations,Recipients,Retention,Basis,Guarantees,Assumptions)
+\]
+
+A component satisfies its privacy contract only if its behavior remains within the permitted scope.
+
+## 18.2 Composition
+
+For components:
+
+\[
+System=C_1\parallel C_2\parallel\cdots\parallel C_n
+\]
+
+L0 must establish that:
+
+- Data lineage is preserved.
+- Purpose constraints are not widened without authorization.
+- Retention obligations are preserved.
+- Recipient restrictions are respected.
+- Consent dependencies remain valid.
+- Derived data inherits relevant constraints.
+- Deletion obligations propagate correctly.
+
+## 18.3 Privacy-preserving refinement
+
+A concrete implementation may introduce additional copies, caches, logs, or outputs.
+
+The refinement proof must account for these changes.
+
+A transformation that preserves functional outputs may still violate privacy by:
+
+- Retaining additional data.
+- Creating a new identifier.
+- Exposing metadata.
+- Expanding the recipient set.
+- Extending retention.
+- Enabling additional inference.
+
+Functional equivalence is therefore insufficient to establish privacy preservation.
+
+---
+
+# 19. Privacy Verification Techniques
+
+L0 should support multiple analysis strategies.
+
+## 19.1 Data-flow analysis
+
+Track information through:
+
+- Variables.
+- Memory.
+- Files.
+- Messages.
+- Databases.
+- Derived values.
+- Models.
+- External services.
+
+This integrates with FOUNDATION-026 and FOUNDATION-032.
+
+## 19.2 Purpose-flow analysis
+
+Track whether information remains within its authorized purposes.
+
+This requires processing operations to carry purpose identifiers and policy dependencies.
+
+## 19.3 Lifecycle analysis
+
+Analyze collection, use, storage, retention, sharing, and deletion as a state machine.
+
+This integrates with FOUNDATION-031.
+
+## 19.4 Relational privacy analysis
+
+Compare executions under different subject data, consent states, or privacy-relevant conditions.
+
+Useful for:
+
+- Noninterference.
+- Privacy leakage.
+- Data-dependent behavior.
+- Differential privacy verification.
+- Inference analysis.
+
+## 19.5 Model checking
+
+Explore:
+
+- Invalid consent transitions.
+- Unauthorized secondary uses.
+- Retention violations.
+- Incomplete deletion.
+- Unauthorized disclosures.
+- Policy inconsistencies.
+- Downstream propagation failures.
+
+## 19.6 Constraint solving
+
+Use SAT/SMT to establish:
+
+- Policy satisfiability.
+- Purpose compatibility conditions.
+- Data minimization constraints.
+- Retention deadline conditions.
+- Consent-state reachability.
+- Recipient restrictions.
+
+## 19.7 Empirical testing
+
+Testing and auditing may provide evidence about actual system behavior.
+
+However, empirical evidence must remain distinct from universal proof.
+
+---
+
+# 20. Privacy Certificates and Independent Verification
+
+Privacy conclusions must use the certificate architecture in FOUNDATION-019 and FOUNDATION-020.
+
+## 20.1 Privacy certificate structure
+
+```text
+PrivacyCertificate {
+    certificate_version
+    target_identity
+    semantic_model_identity
+    privacy_model_identity
+    policy_identity
+    subject_scope
+    data_scope
+    purpose_scope
+    legal_basis_dependencies
+    consent_dependencies
+    lineage_identity
+    retention_policy
+    recipient_scope
+    deletion_scope
+    threat_model_identity
+    proof_method
+    evidence_payload
+    assumptions
+    resource_record
+    checker_requirements
+}
+```
+
+## 20.2 Certificate categories
+
+L0 should support:
+
+- Data minimization certificate.
+- Purpose limitation certificate.
+- Consent validity certificate.
+- Consent withdrawal certificate.
+- Retention compliance certificate.
+- Deletion completion certificate.
+- Data lineage certificate.
+- Recipient compliance certificate.
+- Privacy-preserving transformation certificate.
+- Anonymization evidence certificate.
+- Differential privacy certificate.
+- Privacy refinement certificate.
+- Data-subject request fulfillment certificate.
+- Privacy policy conformance certificate.
+
+## 20.3 Certificate limitations
+
+A certificate must disclose:
+
+- Incomplete lineage.
+- Unknown downstream copies.
+- Unverified third-party behavior.
+- Jurisdictional assumptions.
+- Cryptographic assumptions.
+- Probabilistic guarantees.
+- Retention exceptions.
+- Incomplete deletion evidence.
+- Unmodeled inference channels.
+
+## 20.4 Privacy result statuses
+
+L0 should support:
+
+- `ProvenPurposeLimited`
+- `ProvenDataMinimized`
+- `ProvenConsentValid`
+- `ProvenConsentWithdrawn`
+- `ProvenRetentionCompliant`
+- `ProvenDeletionComplete`
+- `ProvenLineageComplete`
+- `ProvenRecipientCompliant`
+- `ProvenPrivacyPreserving`
+- `ProvenDifferentialPrivacy`
+- `ProvenPrivacyRefinement`
+- `ConditionalPrivacyProof`
+- `BoundedPrivacyProof`
+- `ConfirmedPrivacyViolation`
+- `PotentialPrivacyViolation`
+- `PartialPrivacyVerification`
+- `Unknown`
+- `Unsupported`
+- `InvalidPrivacyModel`
+- `InvalidPolicy`
+- `ResourceExhausted`
+- `DependencyInvalid`
+
+These statuses may coexist.
+
+---
+
+# 21. `collect` Integration
+
+The `collect` keyword must support privacy-oriented discovery.
+
+Example: find data without a declared purpose.
+
+```text
+collect data_objects
+where processing.exists
+and purpose == NONE
+```
+
+Example: find data retained beyond its declared duration.
+
+```text
+collect records
+where retention.expired
+and not deletion.confirmed
+and not retention.exception.valid
+```
+
+Example: find processing outside a granted consent scope.
+
+```text
+collect operations
+where basis == CONSENT
+and not consent.covers(operation)
+```
+
+Example: discover downstream copies of a deleted object.
+
+```text
+collect descendants(data_object)
+where deletion.required
+and storage.state != DELETED
+```
+
+Example: find data collected but not required for its purpose.
+
+```text
+collect fields
+where collected_for(purpose)
+and not necessary_for(purpose)
+```
+
+## 21.1 Collection requirements
+
+Every privacy collection must identify:
+
+- Target.
+- Privacy model.
+- Policy version.
+- Data scope.
+- Subject scope.
+- Purpose scope.
+- Search strategy.
+- Exploration limits.
+- Completeness status.
+- Evidence-validation status.
+
+## 21.2 Collection outcomes
+
+Possible outcomes:
+
+- Complete collection.
+- Partial collection.
+- Empty collection with proven completeness.
+- Empty collection with incomplete exploration.
+- Resource exhausted.
+- Unsupported processing.
+- Unknown lineage.
+- Unknown legal basis.
+
+No empty result may be interpreted as proof of compliance unless the relevant search domain is complete and sound.
+
+---
+
+# 22. Complexity and Resource Accounting
+
+Privacy analysis can be computationally expensive because information may flow through large graphs of transformations, recipients, and derived datasets.
+
+L0 must use:
+
+\[
+\mathcal R=(T,S,W,D,C,P)
+\]
+
+Additional privacy-specific measures may include:
+
+- Number of data objects.
+- Number of subjects.
+- Number of processing operations.
+- Number of purposes.
+- Number of recipients.
+- Number of lineage edges.
+- Number of policy rules.
+- Number of derived datasets.
+- Number of retention obligations.
+- Number of consent transitions.
+- Number of possible data combinations.
+- Number of privacy queries.
+- Number of relational execution pairs.
+
+## 22.1 Lineage complexity
+
+For a data lineage graph with \(V\) nodes and \(E\) edges, basic graph traversal is generally:
+
+\[
+O(V+E)
+\]
+
+However, purpose compatibility, policy evaluation, relational execution, and re-identification analysis may require substantially more expensive reasoning.
+
+L0 must not treat graph traversal complexity as the total cost of privacy verification.
+
+## 22.2 Privacy accounting
+
+Differential privacy and other budgeted privacy mechanisms require explicit accounting state.
+
+A budget must not be reset merely because a system restarts, changes services, or moves to another database.
+
+The accounting model must include relevant release history and composition dependencies.
+
+---
+
+# 23. Integration with Existing Foundations
+
+| Foundation | Relationship |
+|---|---|
+| 003: Lossless Semantic Tree | Provenance and source identity |
+| 016: Verification Engine | Privacy verification workflow |
+| 019: Proof Certificates | Independent evidence |
+| 021: Semantic Models | Privacy model adequacy |
+| 022: Multi-Level Verification | Cross-component privacy composition |
+| 024: Program Semantics | Processing operation semantics |
+| 026: Memory and Dataflow | Information tracking and storage |
+| 027: Invariants and Contracts | Privacy contracts and obligations |
+| 030: Distributed Systems | Replication, transfer, and deletion propagation |
+| 031: Protocol Verification | Consent, request, and lifecycle state machines |
+| 032: Security Semantics | Confidentiality, authority, and information flow |
+
+FOUNDATION-033 adds privacy-specific constraints without redefining the security semantics of FOUNDATION-032.
+
+---
+
+# 24. Formal Obligations
+
+### PO-033-001: Privacy Model Well-Formedness
+
+The privacy model is structurally and semantically valid.
+
+### PO-033-002: Data Classification
+
+Relevant data objects and derived information have appropriate classifications under the declared policy.
+
+### PO-033-003: Provenance Preservation
+
+Data transformations preserve required provenance and governance dependencies.
+
+### PO-033-004: Purpose Binding
+
+Every in-scope processing operation is associated with an explicit purpose.
+
+### PO-033-005: Purpose Compliance
+
+Every processing operation satisfies the applicable purpose constraints.
+
+### PO-033-006: Data Minimization
+
+Collected and processed information satisfies the declared necessity and minimization requirements.
+
+### PO-033-007: Consent Validity
+
+Consent-based processing is supported by valid, current, appropriately scoped consent evidence.
+
+### PO-033-008: Legal-Basis Validity
+
+Every processing operation has a valid basis under the declared legal and policy framework.
+
+### PO-033-009: Consent Withdrawal
+
+Withdrawal transitions are correctly applied to affected future processing and downstream obligations.
+
+### PO-033-010: Retention Compliance
+
+Information is retained only within its permitted duration or under a valid exception.
+
+### PO-033-011: Deletion Correctness
+
+Deletion operations satisfy the declared deletion semantics across the relevant storage and processing scope.
+
+### PO-033-012: Data-Subject Rights
+
+Request workflows satisfy their applicable scope, authorization, deadline, and completion requirements.
+
+### PO-033-013: Recipient Compliance
+
+Data sharing respects recipient, purpose, retention, and processing restrictions.
+
+### PO-033-014: Re-identification Scope
+
+Anonymization and re-identification claims are evaluated against an explicit adversarial model.
+
+### PO-033-015: Statistical Privacy
+
+Statistical privacy guarantees preserve their mathematical definitions, parameters, and composition accounting.
+
+### PO-033-016: Decision Provenance
+
+Automated profiling and decision operations preserve required data and model provenance.
+
+### PO-033-017: Distributed Privacy Preservation
+
+Replication, recovery, transfer, and deletion behavior preserve declared privacy obligations.
+
+### PO-033-018: Privacy Refinement
+
+Implementation and transformation behavior preserve the applicable privacy contracts.
+
+### PO-033-019: Evidence Validity
+
+Every certified privacy conclusion is independently checked and bound to its exact target, data scope, purpose, policy, and assumptions.
+
+### PO-033-020: Resource and Completeness Honesty
+
+All bounded, approximate, or incomplete analyses disclose their limitations.
+
+---
+
+# 25. Implementation Architecture
+
+The eventual L0 implementation should separate privacy concerns into dedicated subsystems.
+
+## 25.1 Data governance registry
+
+Responsible for:
+
+- Data classifications.
+- Data subjects.
+- Purposes.
+- Legal bases.
+- Recipients.
+- Retention rules.
+- Governance policies.
+
+## 25.2 Provenance and lineage engine
+
+Responsible for:
+
+- Data-flow graphs.
+- Transformation history.
+- Derived data tracking.
+- Recipient propagation.
+- Deletion dependencies.
+- Lineage completeness.
+
+## 25.3 Consent and authorization engine
+
+Responsible for:
+
+- Consent state machines.
+- Consent scope.
+- Withdrawal.
+- Legal-basis references.
+- Processing authorization.
+- Request workflows.
+
+## 25.4 Privacy analysis engine
+
+Responsible for:
+
+- Purpose limitation.
+- Data minimization.
+- Retention analysis.
+- Data-subject rights.
+- Re-identification analysis.
+- Privacy risk assessment.
+
+## 25.5 Statistical privacy engine
+
+Responsible for:
+
+- Differential privacy.
+- Privacy-budget accounting.
+- Statistical disclosure analysis.
+- Composition.
+- Randomized mechanism verification.
+
+## 25.6 Privacy evidence engine
+
+Responsible for:
+
+- Privacy certificates.
+- Independent checking.
+- Lineage validation.
+- Policy dependency closure.
+- Completeness and limitation reporting.
+
+All discovery and analysis components remain untrusted until their conclusions are independently checked.
+
+---
+
+# 26. Research and Development Milestones
+
+**Milestone 1: Privacy model**
+
+- Data subjects.
+- Data objects.
+- Data classifications.
+- Processing operations.
+- Privacy policies.
+
+**Milestone 2: Provenance and lineage**
+
+- Source tracking.
+- Derivation graphs.
+- Copy tracking.
+- Recipient tracking.
+- Lineage completeness.
+
+**Milestone 3: Purpose limitation**
+
+- Purpose declarations.
+- Processing contracts.
+- Primary and secondary uses.
+- Compatibility analysis.
+
+**Milestone 4: Data minimization**
+
+- Necessity constraints.
+- Data reduction.
+- Precision reduction.
+- Unnecessary collection discovery.
+
+**Milestone 5: Consent and legal bases**
+
+- Consent state machines.
+- Consent validity.
+- Withdrawal.
+- Legal-basis profiles.
+- Authorization.
+
+**Milestone 6: Retention and deletion**
+
+- Retention clocks.
+- Expiration.
+- Distributed deletion.
+- Backup handling.
+- Deletion certificates.
+
+**Milestone 7: Data-subject rights**
+
+- Request workflows.
+- Identity verification.
+- Scope resolution.
+- Deadline verification.
+- Completion evidence.
+
+**Milestone 8: Anonymization and re-identification**
+
+- Pseudonymization.
+- Anonymization semantics.
+- Linkage attacks.
+- Re-identification threat models.
+
+**Milestone 9: Statistical privacy**
+
+- Differential privacy.
+- Composition.
+- Privacy accounting.
+- Statistical disclosure analysis.
+
+**Milestone 10: Privacy-preserving architecture**
+
+- Local processing.
+- Federated learning.
+- Secure aggregation.
+- Zero-knowledge proofs.
+- Multi-party computation.
+
+**Milestone 11: Independent certification**
+
+- Privacy certificates.
+- Evidence checking.
+- Lineage validation.
+- Scope and assumption reporting.
+
+---
+
+# 27. Governing Design Invariants
+
+1. Privacy and security remain distinct verification domains.
+2. Every in-scope data object has identifiable provenance or an explicit unknown-provenance status.
+3. Derived information inherits applicable privacy constraints.
+4. Every processing operation has an explicit purpose.
+5. Purpose authorization does not automatically establish every other processing requirement.
+6. Data minimization is evaluated against a declared purpose and necessity criterion.
+7. Consent is a stateful, scoped authorization mechanism, not a permanent Boolean.
+8. Consent withdrawal must trigger the applicable processing and downstream obligations.
+9. Legal bases remain distinct from consent.
+10. Retention and deletion must cover the declared data lifecycle.
+11. Deletion completion cannot be claimed without evidence covering the relevant copies and dependencies.
+12. Pseudonymization is not automatically anonymization.
+13. Anonymization claims require an explicit re-identification threat model.
+14. Statistical privacy guarantees require exact parameter and composition accounting.
+15. Privacy obligations must survive distributed replication and recovery.
+16. Third-party processing must be represented through explicit recipient contracts and assumptions.
+17. Functional equivalence does not automatically imply privacy preservation.
+18. Unknown lineage or unverified downstream processing must remain visible in certification results.
+19. Discovery is not proof.
+20. Every privacy certificate must identify its precise scope, assumptions, policies, and target version.
+
+---
+
+# 28. Final Architectural Principle
+
+**L0 must treat privacy as a formal constraint on the lifecycle, purpose, transformation, retention, and disclosure of information.**
+
+The core privacy question is not merely:
+
+\[
+Who\ can\ access\ this\ data?
+\]
+
+It is also:
+
+\[
+Why\ was\ this\ data\ collected?
+\]
+
+\[
+What\ may\ be\ done\ with\ it?
+\]
+
+\[
+How\ long\ may\ it\ exist?
+\]
+
+\[
+Where\ may\ it\ travel?
+\]
+
+\[
+What\ may\ be\ inferred\ from\ it?
+\]
+
+\[
+When\ must\ it\ be\ removed?
+\]
+
+A system satisfies a privacy contract only when its actual modeled behavior remains within the permitted processing scope and every applicable obligation is fulfilled.
+
+This must remain true across transformations, derived datasets, recipients, distributed replicas, recovery procedures, and implementation changes.
+
+A privacy conclusion must be tied to a declared data model, purpose, policy, legal framework, scope, and independently checked evidence.
+
+**The governing rule is: information must not be collected, processed, retained, derived, disclosed, or reused outside its formally authorized privacy scope.**
+
+
+
+
+# L0-FOUNDATION-034: Reliability Semantics, Fault Models, Recovery, and Resilience Verification
+
+**Status:** Research Specification  
+**Layer:** L0 Foundation  
+**Primary domain:** Reliability engineering and formal system verification  
+**Dependencies:** FOUNDATION-017, FOUNDATION-019, FOUNDATION-021, FOUNDATION-022, FOUNDATION-024, FOUNDATION-027, FOUNDATION-028, FOUNDATION-029, FOUNDATION-030, FOUNDATION-031, FOUNDATION-032, FOUNDATION-033  
+**Authority:** This specification defines the formal reliability model and verification obligations. It does not claim that any implementation exists or that the proposed obligations have been mechanically proved.
+
+---
+
+## 1. Purpose
+
+L0 must be able to determine whether a system remains dependable under expected operating conditions, component failures, environmental disturbances, resource exhaustion, and recovery events.
+
+Reliability verification must address more than whether a system works when everything behaves correctly.
+
+It must establish:
+
+- Which failures are possible under the declared model.
+- Which components and operations are affected by each failure.
+- How faults propagate through the system.
+- Which system properties remain valid during failures.
+- Whether faults can be detected and contained.
+- Whether recovery restores a valid operating state.
+- Whether data, resources, and security guarantees survive recovery.
+- Whether the system meets specified availability and reliability requirements.
+- Which guarantees are unconditional, conditional, probabilistic, or bounded.
+
+The central objective is to formalize the relationship between faults, failures, system behavior, recovery, and continued correctness.
+
+Reliability is not a single Boolean property. It is a collection of properties evaluated against a particular target, environment, fault model, operating profile, and time horizon.
+
+## 2. Conceptual distinctions
+
+L0 must distinguish the following concepts.
+
+| Concept | Meaning |
+|---|---|
+| Fault | An underlying defect, disturbance, or abnormal condition |
+| Error | An incorrect internal state caused by a fault |
+| Failure | An externally observable deviation from required behavior |
+| Fault detection | Recognition that a fault or error may have occurred |
+| Fault containment | Restriction of the effects of a fault |
+| Fault tolerance | Continued satisfaction of specified properties despite faults |
+| Recovery | Transition from a degraded or failed state toward a valid operating state |
+| Resilience | Ability to maintain or restore required capabilities under disturbances |
+| Reliability | Probability or guarantee of correct service over a specified interval and under specified conditions |
+| Availability | Readiness to provide required service at a particular time or over an interval |
+
+These concepts are related but not interchangeable.
+
+A fault may exist without causing an error. An error may remain internal without causing an externally observable failure. A failure may occur without making the entire system unavailable.
+
+Similarly:
+
+- Recovery does not establish that the original failure was prevented.
+- Availability does not establish functional correctness.
+- Redundancy does not establish fault tolerance.
+- Successful fault injection does not establish universal resilience.
+- High measured reliability does not establish a formal correctness theorem.
+
+L0 must preserve these distinctions in its models, evidence, and reports.
+
+## 3. Formal reliability model
+
+A reliability model is defined as:
+
+\[
+\mathcal R=
+(T,E,F,\Delta,\Pi,\Gamma,\Omega,\mathcal M,V)
+\]
+
+Where:
+
+- \(T\): target system identity.
+- \(E\): operating environment.
+- \(F\): declared fault model.
+- \(\Delta\): disturbance and fault-injection semantics.
+- \(\Pi\): required reliability and service properties.
+- \(\Gamma\): recovery and resilience mechanisms.
+- \(\Omega\): observations and measurement definitions.
+- \(\mathcal M\): probabilistic or nondeterministic model, if applicable.
+- \(V\): model and specification version.
+
+A reliability claim is meaningful only relative to this model.
+
+For example:
+
+\[
+Reliable(T,F,\Pi,\tau)
+\]
+
+means that target \(T\) satisfies the reliability requirements \(\Pi\), under fault model \(F\), over the specified time horizon \(\tau\).
+
+It does not imply reliability under faults excluded from \(F\), unmodeled environmental conditions, or a different target version.
+
+## 4. Fault classification
+
+L0 must support a structured fault taxonomy.
+
+### 4.1 Hardware faults
+
+Examples include:
+
+- Processor faults.
+- Memory corruption.
+- Storage device failures.
+- Bus and interconnect failures.
+- Power interruption.
+- Clock instability.
+- Sensor and actuator failure.
+- Thermal disturbances.
+- Network interface failure.
+
+Hardware faults may be permanent, intermittent, or transient.
+
+### 4.2 Software faults
+
+Examples include:
+
+- Incorrect state transitions.
+- Arithmetic errors.
+- Memory corruption.
+- Resource leaks.
+- Deadlocks.
+- Invalid recovery logic.
+- Configuration errors.
+- Dependency failures.
+- Incorrect error handling.
+- Unexpected termination.
+
+Software defects and runtime faults must be represented separately. A defect is a potential cause; its activation and resulting behavior depend on execution conditions.
+
+### 4.3 Environmental faults
+
+Examples include:
+
+- Network interruption.
+- Excessive latency.
+- Storage unavailability.
+- Temperature outside operating limits.
+- Unexpected input conditions.
+- External service failures.
+- Loss of environmental resources.
+
+### 4.4 Operational faults
+
+Examples include:
+
+- Incorrect configuration.
+- Deployment mistakes.
+- Incompatible software versions.
+- Invalid maintenance procedures.
+- Failed upgrades.
+- Incorrect resource allocation.
+- Human operational errors.
+
+### 4.5 Adversarial disturbances
+
+Malicious behavior may be modeled as a source of faults, including malicious input, denial of service, tampering, and deliberate resource exhaustion.
+
+However, FOUNDATION-032 remains authoritative for security semantics, attacker capabilities, authorization, and security properties.
+
+A reliability model must not replace a security threat model.
+
+### 4.6 Fault duration and persistence
+
+Every modeled fault must declare its temporal characteristics.
+
+Possible classifications:
+
+- **Transient:** Appears temporarily and disappears without necessarily requiring repair.
+- **Intermittent:** Appears repeatedly under particular conditions.
+- **Permanent:** Persists until repair or replacement.
+- **Latent:** Exists but has not yet been detected or activated.
+- **Progressive:** Worsens over time.
+- **Correlated:** Occurs in conjunction with other faults through a shared cause.
+
+The model must not assume independent failures unless independence is explicitly justified.
+
+## 5. Fault occurrence and activation semantics
+
+A fault model must define more than a list of possible faults.
+
+Each fault must specify:
+
+\[
+f=(ID,Origin,Trigger,Duration,Scope,Effects,Dependencies,Probability)
+\]
+
+Where:
+
+- `ID`: Stable fault identity.
+- `Origin`: Hardware, software, environment, operation, or adversarial source.
+- `Trigger`: Conditions under which the fault may occur.
+- `Duration`: Persistence and termination behavior.
+- `Scope`: Components and state regions affected.
+- `Effects`: Errors, failures, or state changes it may produce.
+- `Dependencies`: Related faults and shared causes.
+- `Probability`: Optional probability distribution or occurrence model.
+
+Probability may be omitted when the model is nondeterministic or when only worst-case reasoning is intended.
+
+L0 must distinguish:
+
+1. A fault that is possible.
+2. A fault that is reachable.
+3. A fault that is guaranteed to occur under specified conditions.
+4. A fault that occurs according to a probabilistic model.
+5. A fault whose occurrence is unknown.
+
+Fault activation must be represented as a state transition or an explicitly modeled environmental event.
+
+A fault that is merely listed in a model must not be treated as having been exercised or verified.
+
+## 6. Fault propagation and failure semantics
+
+L0 must model how faults affect internal and external system behavior.
+
+A fault-propagation graph is:
+
+\[
+G_F=(V_F,E_F)
+\]
+
+Where:
+
+- \(V_F\) represents faults, errors, failures, components, and recovery mechanisms.
+- \(E_F\) represents causal or conditional propagation relationships.
+
+Edges must identify their meaning. Examples include:
+
+- Fault causes internal error.
+- Error corrupts component state.
+- Component failure affects dependent service.
+- Shared resource failure affects multiple components.
+- Detection mechanism observes an error.
+- Recovery mechanism restores a valid state.
+
+Causal relationships must not be inferred merely from temporal ordering.
+
+L0 must support:
+
+- Single-fault propagation.
+- Multiple-fault propagation.
+- Cascading failures.
+- Common-cause failures.
+- Dependency failures.
+- Latent error activation.
+- Fault masking.
+- Error detection and correction.
+- Failure containment boundaries.
+
+A system may contain a fault without violating its external contract. Such fault masking must be distinguished from the absence of faults.
+
+## 7. Fault containment and isolation
+
+A system is fault-contained relative to a boundary when faults within the specified region cannot produce prohibited effects outside that boundary, under the declared assumptions.
+
+For a component \(C\) and containment boundary \(B\):
+
+\[
+Contained(C,B)
+\]
+
+requires that all modeled fault effects originating within \(C\) remain within the permitted influence of \(B\), except for explicitly authorized effects.
+
+Containment mechanisms may include:
+
+- Process isolation.
+- Memory protection.
+- Capability restrictions.
+- Hardware fault domains.
+- Transaction boundaries.
+- Network segmentation.
+- Resource quotas.
+- Supervisors and watchdogs.
+- Replication boundaries.
+- Recovery domains.
+
+A containment proof must identify:
+
+1. The fault origin.
+2. The affected state.
+3. The containment boundary.
+4. The permitted external observations.
+5. The prohibited external effects.
+6. The evidence that the boundary is preserved.
+
+Isolation alone is not proof of containment. Shared resources, indirect communication, timing effects, and recovery mechanisms can cross apparent boundaries.
+
+## 8. Reliability properties
+
+L0 must support multiple distinct reliability properties.
+
+### 8.1 Functional reliability
+
+The system continues to satisfy its required functional contract despite modeled faults.
+
+\[
+\forall \tau\in Traces(T,F):
+\quad RequiredBehavior(\tau)
+\]
+
+The exact quantification depends on the fault model and whether the claim is universal, existential, or probabilistic.
+
+### 8.2 Service availability
+
+The system remains capable of providing its specified service.
+
+Availability must define:
+
+- What constitutes usable service.
+- Which operations must remain available.
+- Which degraded modes are acceptable.
+- Which environmental assumptions apply.
+- How availability is measured.
+
+A responding service is not necessarily a correct service.
+
+### 8.3 Data integrity
+
+Required data invariants remain satisfied despite faults and recovery.
+
+Examples include:
+
+- No unauthorized modification.
+- No silent corruption.
+- No invalid state transitions.
+- No inconsistent committed records.
+- No loss of acknowledged durable data, subject to the declared durability contract.
+
+FOUNDATION-010, FOUNDATION-026, and FOUNDATION-030 provide the authoritative memory, state, and distributed consistency semantics.
+
+### 8.4 Durability
+
+Committed information survives the failures covered by the durability model.
+
+Durability claims must identify:
+
+- What constitutes a committed operation.
+- The persistence boundary.
+- The failure classes considered.
+- The storage and replication assumptions.
+- The permitted recovery-point loss.
+- The evidence used to establish persistence.
+
+Acknowledgment must not be treated as proof of durability unless the acknowledgment contract guarantees it.
+
+### 8.5 Recovery correctness
+
+Recovery produces a state that satisfies the required post-recovery invariants and contracts.
+
+\[
+ValidPreRecovery
+\land RecoveryExecuted
+\Rightarrow ValidPostRecovery
+\]
+
+This implication is conditional on the declared recovery assumptions and must account for failures occurring during recovery itself.
+
+### 8.6 Graceful degradation
+
+The system may enter a reduced-capability mode while continuing to satisfy explicitly selected critical requirements.
+
+A degradation contract must define:
+
+- Available operations.
+- Disabled operations.
+- Reduced quality or capacity.
+- Preserved safety properties.
+- Resource limits.
+- Conditions for returning to normal operation.
+
+The phrase "degrades gracefully" has no formal meaning without these definitions.
+
+## 9. Fault-tolerance contracts
+
+Fault tolerance must be specified as a contract.
+
+\[
+FTC=(ID,F,A,G,D,R,L)
+\]
+
+Where:
+
+- \(ID\): Contract identity.
+- \(F\): Covered fault classes.
+- \(A\): Environmental and operational assumptions.
+- \(G\): Required guarantees.
+- \(D\): Degraded behavior.
+- \(R\): Recovery obligations.
+- \(L\): Explicit limitations.
+
+A contract may guarantee:
+
+- Continued operation under a bounded number of component failures.
+- No corruption of committed data.
+- Isolation of failures to one subsystem.
+- Recovery within a specified time.
+- Preservation of safety properties during degraded operation.
+- Eventual restoration of full service under stated assumptions.
+
+Guarantees must be conditional when their correctness depends on assumptions.
+
+For example, a replication system may guarantee continued service after one node failure only if a sufficient number of replicas remain reachable and the required quorum assumptions hold.
+
+L0 must not silently convert conditional fault tolerance into unconditional fault tolerance.
+
+## 10. Redundancy and diversity verification
+
+Redundancy is a mechanism, not a guarantee.
+
+L0 must model:
+
+- Active-active redundancy.
+- Active-passive redundancy.
+- Standby components.
+- Replicated state.
+- Voting systems.
+- N-version designs.
+- Redundant communication paths.
+- Redundant power and storage.
+- Diverse implementations.
+
+Each redundancy model must define:
+
+- Replication relationships.
+- State synchronization.
+- Failure independence assumptions.
+- Failover conditions.
+- Selection or voting logic.
+- Split-brain behavior.
+- Recovery and reintegration.
+- Common-cause failure exposure.
+
+For a redundant system, L0 must verify that the failure of one component does not create a prohibited system-level failure under the covered fault model.
+
+Diversity must not be assumed to eliminate correlated failures. Shared specifications, libraries, hardware, compilers, dependencies, and operational procedures may introduce common causes.
+
+A voting system must also model incorrect votes, disagreement, quorum loss, and failure of the voting mechanism itself.
+
+## 11. Recovery semantics
+
+Recovery is a formal state transition process.
+
+A recovery model is:
+
+\[
+\Gamma_R=(Q_R,\rightarrow_R,I_R,P_R,G_R)
+\]
+
+Where:
+
+- \(Q_R\): Recovery states.
+- \(\rightarrow_R\): Recovery transitions.
+- \(I_R\): Recovery initialization conditions.
+- \(P_R\): Recovery preconditions.
+- \(G_R\): Recovery guarantees.
+
+A recovery state machine may include:
+
+1. Normal operation.
+2. Fault suspected.
+3. Fault detected.
+4. Service degraded.
+5. Fault isolated.
+6. Recovery initiated.
+7. State reconstruction.
+8. Integrity validation.
+9. Service restoration.
+10. Recovery failed.
+
+These states are illustrative, not mandatory. Implementations may use different state machines, but their semantics must be defined.
+
+### 11.1 Recovery strategies
+
+L0 must support formal modeling of:
+
+- Restart recovery.
+- Checkpoint and rollback.
+- Replay-based recovery.
+- Transaction rollback.
+- Log-based reconstruction.
+- Replication-based failover.
+- Redundant component activation.
+- State repair.
+- Reconfiguration.
+- Manual recovery procedures.
+- Full disaster recovery.
+
+Each strategy must define its assumptions, state effects, failure behavior, and completion criteria.
+
+### 11.2 Recovery correctness
+
+Recovery must preserve or restore the invariants required by the target specification.
+
+The verification obligations include:
+
+- Recovery begins from an allowed failure state.
+- Recovery operations respect memory and ownership rules.
+- Reconstructed state is valid.
+- Committed operations are not silently lost.
+- Uncommitted operations are handled according to contract.
+- Duplicate effects are controlled.
+- External side effects are accounted for.
+- Recovery does not violate security or privacy requirements.
+- Recovery termination or progress is established where required.
+- Failure during recovery is explicitly modeled.
+
+Recovery must be idempotent where repeated execution is possible or explicitly prove why repetition is safe.
+
+### 11.3 Recovery and external side effects
+
+A system may restore internal state while leaving external effects inconsistent.
+
+Examples include:
+
+- A payment submitted twice.
+- A notification sent before a failed transaction.
+- A physical actuator activated without corresponding state persistence.
+- A message delivered but not recorded.
+- A deleted record restored from a stale replica.
+
+L0 must model external effects as part of the recovery contract. Internal state restoration alone is insufficient.
+
+## 12. Crash consistency and durable state
+
+L0 must provide a formal model for crashes occurring between operations.
+
+A crash-consistency model must define:
+
+- Atomicity boundaries.
+- Persistence ordering.
+- Write visibility.
+- Flush and synchronization semantics.
+- Volatile versus persistent state.
+- Partial writes.
+- Torn writes.
+- Recovery ordering.
+- Log replay and truncation.
+- Metadata consistency.
+
+For a sequence of persistent operations:
+
+\[
+o_1,o_2,\ldots,o_n
+\]
+
+the model must identify which prefixes or combinations may survive a crash and which recovered states are permitted.
+
+The system must not claim atomic persistence merely because operations appear sequential in source code.
+
+Crash consistency integrates with:
+
+- FOUNDATION-010: memory and storage representation.
+- FOUNDATION-024: operational execution semantics.
+- FOUNDATION-027: invariants and contracts.
+- FOUNDATION-030: distributed replication and recovery.
+- FOUNDATION-033: privacy-sensitive deletion and retention state.
+
+## 13. Reliability, availability, and recovery metrics
+
+L0 must represent quantitative reliability requirements without confusing measurements with proofs.
+
+### 13.1 Reliability function
+
+For a specified system and operating model:
+
+\[
+R(t)=P(\text{no defined failure occurs during }[0,t])
+\]
+
+The failure event and probability distribution must be explicit.
+
+### 13.2 Failure rate
+
+For an appropriate statistical model, failure rate may be represented as:
+
+\[
+\lambda(t)=
+\lim_{\Delta t\to 0}
+\frac{P(t\leq T_f<t+\Delta t\mid T_f\geq t)}
+{\Delta t}
+\]
+
+A constant failure rate is an assumption, not a universal property.
+
+### 13.3 Mean time to failure
+
+\[
+MTTF=E[T_f]
+\]
+
+This measure is meaningful only when the failure-time distribution and population are defined.
+
+### 13.4 Mean time to repair or recovery
+
+\[
+MTTR=E[T_r]
+\]
+
+The definition of repair or recovery completion must be specified. Restoring a process does not necessarily mean restoring full service.
+
+### 13.5 Availability
+
+For a suitable repairable system under a steady-state model:
+
+\[
+A=\frac{MTTF}{MTTF+MTTR}
+\]
+
+This expression is not valid as a universal availability formula. It depends on assumptions about operating states, repair behavior, and the statistical process.
+
+L0 must support time-dependent, interval-based, and state-dependent availability models.
+
+### 13.6 Recovery objectives
+
+Two important operational constraints are:
+
+- **RTO:** Maximum permitted time to restore a specified service.
+- **RPO:** Maximum permitted data-loss interval or recovery-point gap.
+
+Their exact meanings must be declared by the system specification.
+
+A system can satisfy RTO while violating RPO, or satisfy RPO while violating RTO.
+
+Neither metric alone establishes correctness.
+
+### 13.7 Statistical evidence
+
+Empirical reliability measurements must record:
+
+- Sample population.
+- Observation interval.
+- Operating conditions.
+- Failure definition.
+- Censoring and excluded observations.
+- Measurement uncertainty.
+- Confidence intervals.
+- Model assumptions.
+- Data provenance.
+
+Statistical evidence supports probabilistic claims only within its justified model. It cannot establish a universal deterministic guarantee.
+
+## 14. Probabilistic and nondeterministic reliability models
+
+L0 must distinguish probabilistic behavior from nondeterministic behavior.
+
+A nondeterministic model represents possible behaviors without assigning probabilities.
+
+A probabilistic model assigns probability measures to events or executions.
+
+These interpretations must never be silently substituted.
+
+L0 should support:
+
+- Discrete-time Markov chains.
+- Continuous-time Markov chains.
+- Markov reward models.
+- Probabilistic transition systems.
+- Semi-Markov models where justified.
+- Stochastic processes.
+- Reliability block diagrams with explicit independence assumptions.
+- Fault trees with declared probability semantics.
+
+A probabilistic reliability claim may take the form:
+
+\[
+P(\text{FailureWithin}(T,\tau))\leq\epsilon
+\]
+
+or:
+
+\[
+P(\text{ServiceAvailable}(T,t))\geq\alpha
+\]
+
+The model must specify:
+
+- Probability space.
+- Transition distributions.
+- Initial-state distribution.
+- Time interpretation.
+- Independence assumptions.
+- Environmental distribution.
+- Numerical precision and approximation error.
+- Confidence or interval bounds where applicable.
+
+L0 must distinguish exact probability results from numerical estimates and statistical confidence statements.
+
+A Monte Carlo estimate is not an exact proof of a probability bound.
+
+## 15. Fault trees and failure analysis
+
+L0 must support fault-tree analysis as a formal representation of system-level failure causes.
+
+A fault tree is:
+
+\[
+FT=(V,G,E,r)
+\]
+
+Where:
+
+- \(V\): Basic and intermediate events.
+- \(G\): Logical gate definitions.
+- \(E\): Dependency edges.
+- \(r\): Top-level failure event.
+
+Supported gate semantics should include:
+
+- AND.
+- OR.
+- NOT, where meaningful in the selected event model.
+- Voting thresholds.
+- Priority-dependent combinations.
+- Conditional dependencies.
+
+The engine must also support event-tree analysis, where an initiating event is followed through possible detection, containment, mitigation, and recovery outcomes.
+
+### 15.1 Analysis requirements
+
+L0 should derive:
+
+- Minimal cut sets.
+- Minimal path sets.
+- Single-point failures.
+- Common-cause dependencies.
+- Dominant failure contributors.
+- Conditional failure probabilities.
+- Recovery-path failures.
+
+A minimal cut set is a minimal set of basic events sufficient to cause the defined top-level failure under the fault-tree semantics.
+
+The result must be checked against the original tree and assumptions.
+
+### 15.2 Limits
+
+Fault trees are only as accurate as their event definitions and dependency assumptions.
+
+A tree that assumes independent failures cannot justify conclusions about correlated failures.
+
+A fault tree also does not automatically capture arbitrary temporal behavior. Sequential dependencies and stateful recovery require richer models.
+
+## 16. Graceful degradation and service continuity
+
+L0 must support systems with multiple service levels.
+
+Define a service profile:
+
+\[
+S_P=(Modes,Capabilities,Requirements,Transitions)
+\]
+
+Possible modes include:
+
+- Full service.
+- Reduced service.
+- Read-only service.
+- Emergency service.
+- Isolated service.
+- Recovery mode.
+- Unavailable.
+
+Each mode must specify its guarantees and permitted operations.
+
+Mode transitions must be verified against:
+
+- Safety invariants.
+- Data consistency.
+- Authorization.
+- Resource constraints.
+- Recovery conditions.
+- External interface contracts.
+
+A system must not enter a degraded mode that silently violates a critical safety, security, or privacy property.
+
+A degraded system may be reliable with respect to a reduced contract, but it must not be reported as fully operational.
+
+## 17. Dependency and common-cause analysis
+
+Reliability depends on the relationships between components.
+
+L0 must represent:
+
+- Component dependency graphs.
+- Service dependency graphs.
+- Shared resource dependencies.
+- Failure-domain relationships.
+- Common-cause groups.
+- Cascading failure paths.
+- External service dependencies.
+
+For components \(A\) and \(B\), independent failure must not be assumed merely because they are separately deployed.
+
+Shared dependencies may include:
+
+- Power.
+- Network infrastructure.
+- Storage.
+- Software libraries.
+- Configuration systems.
+- Identity providers.
+- Control planes.
+- Geographic infrastructure.
+- Operators and procedures.
+
+Dependency analysis must identify whether a component failure can propagate to other components or disable shared recovery mechanisms.
+
+The graph must support cycles, conditional dependencies, and dynamic dependencies where appropriate.
+
+## 18. Resource exhaustion and overload resilience
+
+Resource exhaustion is both a reliability concern and a possible security concern.
+
+L0 must model resource limits for:
+
+- CPU.
+- Memory.
+- Storage.
+- Network bandwidth.
+- Connection pools.
+- Queues.
+- Threads.
+- File descriptors.
+- Power and thermal capacity.
+- External service quotas.
+
+Resource exhaustion may produce:
+
+- Request rejection.
+- Increased latency.
+- Queue growth.
+- Deadlock.
+- Cascading timeouts.
+- Failure of recovery mechanisms.
+- Loss of service.
+
+The model must account for resource competition between normal operation and recovery.
+
+A system whose recovery process requires more resources than remain available after failure may be unable to recover.
+
+L0 must verify resource reservations, admission control, backpressure, load shedding, retry policies, and circuit breakers where applicable.
+
+Retry mechanisms must be checked for amplification effects and unbounded retry loops.
+
+## 19. Reliability under concurrency and distribution
+
+Reliability verification must preserve the semantics of concurrent and distributed execution.
+
+The system must account for:
+
+- Simultaneous component failures.
+- Race conditions during recovery.
+- Duplicate recovery attempts.
+- Conflicting failover decisions.
+- Concurrent writes during restoration.
+- Stale replicas.
+- Delayed failure detection.
+- Network partitions.
+- Partial recovery.
+- Split-brain states.
+
+FOUNDATION-029 remains authoritative for shared-memory concurrency and memory-model semantics.
+
+FOUNDATION-030 remains authoritative for distributed nodes, message passing, ordering, and consistency.
+
+FOUNDATION-028 remains authoritative for progress, liveness, and fairness.
+
+FOUNDATION-034 combines these semantics to verify reliability properties under faults.
+
+A recovery algorithm that is correct in isolation may fail when concurrent operations continue during recovery. Such interactions must be represented explicitly.
+
+## 20. Resilience verification
+
+Resilience concerns a system's ability to maintain or restore specified capabilities under disturbances.
+
+L0 must not define resilience as an informal score.
+
+A resilience specification must identify:
+
+1. The disturbance model.
+2. The affected system capabilities.
+3. The required minimum service level.
+4. The permitted degradation.
+5. The recovery conditions.
+6. The maximum recovery interval, if bounded.
+7. The required post-recovery state.
+8. The evidence supporting each guarantee.
+
+Resilience properties may include:
+
+- Containment of disturbance effects.
+- Preservation of critical invariants.
+- Continued operation of essential services.
+- Controlled degradation.
+- Recovery within a deadline.
+- Restoration of full capability.
+- Prevention of repeated cascading failure.
+
+Resilience may be evaluated over a disturbance sequence rather than a single fault.
+
+For example, L0 must be able to model a system that experiences a component failure, begins recovery, experiences a second failure, and then attempts to restore service.
+
+The model must not assume that disturbances stop while recovery is underway.
+
+## 21. Verification methods
+
+L0 should support multiple analysis methods.
+
+### 21.1 Explicit-state exploration
+
+Explore system states under fault activation, propagation, and recovery transitions.
+
+Useful for finite-state systems and bounded fault scenarios.
+
+### 21.2 Symbolic state-space exploration
+
+Represent families of fault combinations and recovery states symbolically.
+
+### 21.3 SAT and SMT
+
+Check bounded failure scenarios, resource constraints, recovery preconditions, and invariant violations.
+
+### 21.4 Temporal model checking
+
+Verify safety, progress, recovery, and availability properties over executions.
+
+### 21.5 Probabilistic model checking
+
+Evaluate probability bounds and reliability properties under explicit stochastic semantics.
+
+### 21.6 Fault-tree and event-tree analysis
+
+Analyze causal combinations and mitigation paths.
+
+### 21.7 Simulation and fault injection
+
+Exercise concrete implementations or models under controlled faults.
+
+Simulation and fault injection are useful for discovering failures and validating model assumptions, but do not establish universal correctness without a sound connection to the target and a proof covering the relevant scope.
+
+### 21.8 Compositional verification
+
+Verify components under reliability contracts and compose their guarantees using justified assumptions.
+
+No analysis method is automatically trusted. Results must be bound to the target, model, assumptions, and evidence.
+
+## 22. Reliability evidence and certificates
+
+Every certified reliability conclusion must have independently checkable evidence.
+
+Certificate categories should include:
+
+- Fault-model validity.
+- Fault-containment proof.
+- Fault-propagation analysis.
+- Redundancy correctness.
+- Recovery correctness.
+- Crash-consistency proof.
+- Data-durability proof.
+- Availability proof.
+- Probabilistic reliability bound.
+- Fault-tree analysis.
+- Resilience contract verification.
+- Resource-exhaustion analysis.
+- Degraded-mode correctness.
+- Recovery-time bound.
+- Recovery-point bound.
+
+A reliability certificate must include:
+
+\[
+C_R=(Target,Model,Faults,Properties,Assumptions,Scope,Proof,Dependencies,Resources)
+\]
+
+The checker must validate:
+
+- Target identity.
+- Model version.
+- Fault-model coverage.
+- Property identity.
+- Assumption closure.
+- Proof or statistical evidence validity.
+- Dependency validity.
+- Scope and boundedness.
+- Resource and approximation disclosures.
+
+Empirical evidence and formal proof must remain distinct evidence classes.
+
+A certificate based on statistical testing cannot be presented as a universal mathematical proof.
+
+## 23. Reliability result states
+
+L0 must support explicit reliability statuses.
+
+| Status | Meaning |
+|---|---|
+| `ProvenReliable` | Required reliability properties are proved within the declared scope |
+| `ProvenFaultTolerant` | Specified fault classes are tolerated under checked assumptions |
+| `ProvenFaultContained` | Fault effects are proven to remain within defined boundaries |
+| `ProvenRecoverable` | Recovery correctness is established |
+| `ProvenDurable` | Required durability properties are established |
+| `ProvenAvailable` | Availability property is established under the declared model |
+| `ProvenResilient` | Required resilience properties are established |
+| `StatisticallySupported` | Empirical evidence supports a probabilistic claim |
+| `Conditional` | Guarantees depend on explicit assumptions |
+| `Bounded` | Evidence applies only within a finite scope or bound |
+| `Degraded` | Required service is maintained only under a reduced contract |
+| `ReliabilityViolation` | A required reliability property is violated |
+| `RecoveryFailure` | Recovery fails to satisfy its contract |
+| `FaultModelIncomplete` | The declared model lacks required fault coverage |
+| `Unknown` | Available evidence is insufficient |
+| `Unsupported` | The requested analysis is outside supported semantics |
+| `InvalidModel` | The model fails validation |
+| `ResourceExhausted` | Analysis did not complete within its declared budget |
+
+These statuses must not be collapsed into one generic success or failure value.
+
+## 24. Integration with `collect`
+
+The `collect` mechanism must support reliability-oriented discovery.
+
+Examples:
+
+```text
+collect faults
+  where propagation_reaches(critical_service)
+```
+
+```text
+collect recovery_paths
+  where violates(post_recovery_invariant)
+```
+
+```text
+collect failure_combinations
+  where causes(top_level_failure)
+```
+
+```text
+collect components
+  where single_point_of_failure
+```
+
+```text
+collect executions
+  where recovery_time > required_rto
+```
+
+```text
+collect traces
+  where committed_data_is_lost_after_crash
+```
+
+```text
+collect degraded_modes
+  where critical_property_is_violated
+```
+
+Every collection operation must declare:
+
+- Target and model revision.
+- Search predicate.
+- Fault assumptions.
+- Search strategy.
+- Resource budget.
+- Completeness conditions.
+- Results discovered.
+- Results independently validated.
+- Unexplored regions.
+
+A bounded collection of failure scenarios must not be reported as exhaustive unless the relevant state space has been completely covered or a sound abstraction theorem establishes coverage.
+
+## 25. Resource and complexity accounting
+
+Reliability analysis may be computationally expensive.
+
+L0 must account for:
+
+\[
+\mathcal C_R=(T,S,W,D,C,P)
+\]
+
+Where:
+
+- \(T\): Execution time.
+- \(S\): Memory and storage.
+- \(W\): Total computational work.
+- \(D\): Dependency depth or parallel critical path.
+- \(C\): Communication cost.
+- \(P\): Processing resources.
+
+The engine must account for:
+
+- Fault combinations.
+- State-space growth.
+- Recovery-state exploration.
+- Temporal property checking.
+- Probabilistic state-space analysis.
+- Fault-tree expansion.
+- Dependency graph analysis.
+- Certificate generation and checking.
+
+For example, exhaustive combinations of \(n\) independent binary fault conditions can produce up to:
+
+\[
+2^n
+\]
+
+combinations before considering temporal ordering or recovery states.
+
+This does not mean every reliability analysis requires exponential time. Symbolic representations, compositional reasoning, independence proofs, and sound reductions may reduce the required work.
+
+However, no representation may hide unaccounted work.
+
+Proof-generation cost and proof-checking cost must be reported separately.
+
+## 26. Formal proof obligations
+
+The following obligations define the minimum foundational correctness requirements.
+
+**PO-034-001: Fault-model well-formedness**  
+Every modeled fault has a defined origin, activation condition, duration, scope, and effect semantics.
+
+**PO-034-002: Fault and failure distinction**  
+Faults, internal errors, and externally observable failures are represented as distinct concepts.
+
+**PO-034-003: Propagation soundness**  
+Every claimed fault-propagation relationship is justified by the transition model or a validated causal relation.
+
+**PO-034-004: Containment correctness**  
+A certified containment claim establishes that prohibited fault effects cannot cross the specified boundary under the declared assumptions.
+
+**PO-034-005: Contract preservation**  
+Fault-tolerance guarantees preserve the required contracts for all covered executions.
+
+**PO-034-006: Redundancy correctness**  
+Redundancy guarantees account for synchronization, failover, common causes, and voting behavior.
+
+**PO-034-007: Recovery precondition validity**  
+Recovery begins only from states permitted by its recovery contract.
+
+**PO-034-008: Recovery invariant preservation**  
+Recovery transitions preserve all required invariants or establish them before service restoration.
+
+**PO-034-009: Crash consistency**  
+All permitted crash points produce recovered states consistent with the declared persistence semantics.
+
+**PO-034-010: Durability correctness**  
+Acknowledged durable operations satisfy the specified persistence guarantees under covered failures.
+
+**PO-034-011: External effect consistency**  
+Recovery accounts for external effects, duplicate execution, and partially completed operations.
+
+**PO-034-012: Recovery progress**  
+Any claimed recovery-progress guarantee is established under explicit scheduling, resource, and environmental assumptions.
+
+**PO-034-013: Graceful degradation correctness**  
+Every permitted degraded mode satisfies its declared reduced service contract.
+
+**PO-034-014: Resource resilience**  
+Resource exhaustion and recovery-resource requirements are included in the model.
+
+**PO-034-015: Concurrency correctness**  
+Concurrent execution and recovery preserve the applicable memory, ordering, and synchronization semantics.
+
+**PO-034-016: Distributed recovery correctness**  
+Distributed recovery preserves the declared consistency and failure semantics.
+
+**PO-034-017: Probabilistic soundness**  
+Every probabilistic claim follows from a validated probability model, including its dependencies and assumptions.
+
+**PO-034-018: Statistical evidence validity**  
+Empirical reliability claims disclose their sampling, measurement, and uncertainty limitations.
+
+**PO-034-019: Availability correctness**  
+Availability claims use an explicit service definition, time model, and operating assumptions.
+
+**PO-034-020: Resilience correctness**  
+Resilience claims establish the required behavior over the declared disturbance and recovery sequences.
+
+**PO-034-021: Evidence binding**  
+Every certified result is bound to the exact target, model, specification, and assumption versions.
+
+**PO-034-022: Scope honesty**  
+Bounded, probabilistic, conditional, and incomplete results are never presented as unconditional proofs.
+
+## 27. Architectural subsystems
+
+FOUNDATION-034 introduces the following logical subsystems:
+
+1. **Fault Model Registry**  
+   Stores fault categories, activation semantics, dependencies, and supported models.
+
+2. **Fault Propagation Engine**  
+   Constructs and analyzes causal and state-transition relationships.
+
+3. **Fault Containment Analyzer**  
+   Verifies isolation boundaries and permitted fault effects.
+
+4. **Reliability Contract Engine**  
+   Represents functional, availability, durability, and fault-tolerance requirements.
+
+5. **Recovery Verification Engine**  
+   Analyzes restart, rollback, replay, reconstruction, failover, and reconfiguration.
+
+6. **Resilience Analyzer**  
+   Verifies continued service, degradation, and restoration under disturbances.
+
+7. **Reliability Quantification Engine**  
+   Handles stochastic models, failure distributions, and reliability metrics.
+
+8. **Failure Tree Analyzer**  
+   Performs fault-tree and event-tree analysis.
+
+9. **Reliability Evidence Checker**  
+   Independently validates proofs, bounds, and statistical evidence.
+
+These are logical responsibilities, not mandatory separate executables or processes.
+
+## 28. Architectural integration
+
+FOUNDATION-034 extends existing L0 foundations rather than replacing them.
+
+| Foundation | Relationship |
+|---|---|
+| 017 | State-space exploration and temporal behavior |
+| 019 | Reliability evidence and certificate validation |
+| 021 | Target-to-model adequacy |
+| 022 | Hierarchical reliability verification |
+| 024 | Execution and fault-transition semantics |
+| 027 | Reliability invariants and contracts |
+| 028 | Recovery progress, liveness, and fairness |
+| 029 | Shared-memory concurrency and failure interactions |
+| 030 | Distributed faults, replication, and recovery |
+| 031 | Protocol behavior during failures and restoration |
+| 032 | Security failures and adversarial fault sources |
+| 033 | Privacy and data-governance guarantees during recovery |
+
+FOUNDATION-034 does not redefine these domains. It establishes the reliability properties that must be verified across them.
+
+## 29. Explicit limitations
+
+L0 must not claim:
+
+- That all real-world faults can be enumerated.
+- That a fault model necessarily reflects every physical failure mode.
+- That independent component failures can be assumed without justification.
+- That redundancy automatically guarantees reliability.
+- That passing fault-injection tests proves universal fault tolerance.
+- That a successful recovery restores all external effects.
+- That availability implies correctness.
+- That a probabilistic estimate is a deterministic proof.
+- That measured reliability automatically predicts future operating conditions.
+- That every recovery process terminates.
+- That arbitrary system reliability is decidable.
+- That formal verification of a model establishes physical reliability without target correspondence.
+
+Some properties may be undecidable, computationally infeasible, dependent on uncertain distributions, or impossible to establish without additional physical evidence.
+
+In such cases, L0 must return a qualified result or `Unknown`.
+
+## 30. Governing invariant
+
+The governing invariant of FOUNDATION-034 is:
+
+> No system may be certified reliable, fault-tolerant, recoverable, durable, available, or resilient unless its target, operating environment, fault model, required service properties, recovery semantics, assumptions, and supporting evidence are explicitly defined and independently validated.
+
+Reliability is always relative to a declared failure model and service contract.
+
+A system is not proven reliable merely because it has not failed. It is proven reliable only to the extent that its modeled failure conditions and required guarantees have been rigorously established.
+
