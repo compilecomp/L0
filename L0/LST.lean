@@ -239,10 +239,11 @@ theorem partialParse_fuel_zero_valid (pos : Nat) :
 
 /-! ## Full-fidelity check (design.md L0-FOUNDATION-003 5.5) -/
 
-/-- The full-fidelity check for a constructed tree: the tree covers its span
-and the tape under it renders back exactly. -/
-def fullFidelityCheck (t : SyntaxNode) (src : String) : Bool :=
-  treeCovered t && (renderTape [] == src || String.length (renderTape []) == String.length src)
+/-- The full-fidelity check (5.5): the tree covers its span structurally AND
+the tape under it renders back exactly to the source text. The tape is an
+explicit argument so the round-trip is actually checked, never vacuous. -/
+def fullFidelityCheck (t : SyntaxNode) (tape : List Token) (src : String) : Bool :=
+  treeCovered t && renderTape tape == src
 
 /-- A two-token tree passes the full-fidelity structural check. -/
 example : treeCovered

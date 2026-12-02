@@ -35,9 +35,6 @@ The pipeline is O(steps); TCB release checking is O(obligations); envelope well-
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag, L0.Cert. Depended on by: root module.
 
 ## Known Limitations

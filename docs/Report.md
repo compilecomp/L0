@@ -27,9 +27,6 @@ reportOf tallies an outcome trace with three filters (O(n)); countersOk is the p
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag, L0.Search. Depended on by: L0.Generate, root module.
 
 ## Known Limitations

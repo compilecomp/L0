@@ -32,9 +32,6 @@ evalA and evalB are O(expression); smallStep is O(store) per step under an expli
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module.
 
 ## Known Limitations

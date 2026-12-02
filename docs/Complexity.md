@@ -2,7 +2,7 @@
 
 ## Abstract
 
-The computational model, resource semantics, and complexity space: cost bound expressions with a polynomial-shape checker and degree accounting, the primitive registry with declared cost contracts, the deterministic fuel-bounded machine step charging exactly the declared cost, resource meters with monotonicity, faults, certified complexity claims, and the six-axis complexity profile (work, depth, width, space, communication, time-on-P) with regional classification. The module formalizes design.md L0-FOUNDATION-006 and the complexity-space continuation. Inputs are the declared data described below; outputs are the deterministic checkers, classifications, and theorems listed, all total functions over Lean 4 core types.
+The computational model, resource semantics, and complexity space: cost bound expressions with a polynomial-shape checker and degree accounting, the primitive registry with declared cost contracts, the deterministic machine step charging exactly the declared cost to the work meter and the operand footprint to the space meter, faults, certified complexity claims, and the six-axis complexity profile (work, depth, width, space, communication, time-on-P) with regional classification. The module formalizes design.md L0-FOUNDATION-006 and the complexity-space continuation. Inputs are the declared data described below; outputs are the deterministic checkers, classifications, and theorems listed, all total functions over Lean 4 core types.
 
 ## Formal Definitions
 
@@ -33,14 +33,12 @@ polyShape is O(bound); evalBound is O(bound); machineStep is O(registry) plus th
 
 1. The step function is deterministic (machineStep_det).
 2. Meters never decrease under a successful step (machineStep_meters_mono).
-3. Unknown-cost primitives fault instead of executing (machineStep; example-checked).
-4. Claims without evidence are rejected (claimCheck_rejects_no_evidence).
-5. Region classification is deterministic (profileRegion_det) and honest: profiles are classified by declared data, never by a single Big-O value.
+3. Work and space are charged by distinct rules: work takes the declared contract bound, space takes the operand footprint.
+4. Unknown-cost primitives fault instead of executing (machineStep; example-checked).
+5. Claims without evidence are rejected (claimCheck_rejects_no_evidence).
+6. Region classification is deterministic (profileRegion_det) and honest: profiles are classified by declared data, never by a single Big-O value.
 
 ## Integration Points
-
-**Depends on:** see below.
-**Depended on by:** see below.
 
 Depends on: L0.Basic, L0.Diag. Depended on by: root module.
 

@@ -41,11 +41,9 @@ Annotation lookup and insert are O(n) over the table; graph endpoint checking is
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module. The tree layer L0.LST provides the core tree; identities align by convention (independent definitions).
 
 ## Known Limitations
 
 - Incremental update preservation is proven on a representative case and checked at runtime; the general preservation theorem needs the full annotation model.
+- Canonical serialization includes the payload content, so a digest identifies exactly what was hashed (design.md 13.3).

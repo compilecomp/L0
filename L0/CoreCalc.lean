@@ -2,8 +2,9 @@
 CEP:WHAT: The algebraic core calculus and its verification kernel
   (L0-FOUNDATION-005): calculus terms with typed binders, the typing judgment
   over explicit contexts, the deterministic single-step reduction registry,
-  fuel-bounded normalization, the reduction-certificate kernel that re-executes
-  recorded steps, and the determinism and typing-preservation contracts.
+  fuel-bounded normalization, and the reduction-certificate kernel that
+  validates rule names and re-executes recorded steps; determinism is proven
+  for typing and for the kernel decision.
 CEP:WHY: design.md L0-FOUNDATION-005 defines the intended core calculus and
   kernel contracts; this module is the executable reference kernel at 0.1, with
   no unrestricted recursion entering the proof calculus.
@@ -145,16 +146,25 @@ inductive CalcVerdict where
   | invalid
 deriving DecidableEq, Repr
 
-/-- The kernel check: re-execute every recorded rule through the registry,
-then compare the result with the claimed output and require the input to
-typecheck. This mirrors the trusted eleven-step philosophy of L0.Kernel at
-the calculus level. -/
+/-- Look up one registry rule by its recorded name. -/
+def cRuleOf (name : String) : Option (CalcTerm -> Option CalcTerm) :=
+  match cRegistry.find? (fun r => r.1 == name) with
+  | some (_, f) => some f
+  | none => none
+
+/-- The kernel check: validate every recorded step's rule name against the
+registry, re-execute each named rule, then compare the result with the
+claimed output and require the input to typecheck. This mirrors the trusted
+eleven-step philosophy of L0.Kernel at the calculus level (design.md 005
+section 17's rule-existence validation). -/
 def kernelCheck (c : CalcCert) : CalcVerdict :=
   let typed := (cTypeOf [] c.input).isSome
   let replay := c.steps.foldl (fun acc stepName =>
     match acc with
     | none => none
-    | some cur => cStep cur) (some c.input)
+    | some cur => match cRuleOf stepName with
+      | some f => f cur
+      | none => none) (some c.input)
   match replay with
   | none => .invalid
   | some final => if typed && final == c.output then .valid else .invalid
@@ -167,7 +177,7 @@ acceptance; arbitrary certificates are decided by `kernelCheck`). -/
 theorem kernelCheck_accepts_beta (x : String) (A : CalcTy) (b a : CalcTerm)
     (h : cTypeOf [] (.capp (.clam x A b) a) = some A) :
     kernelCheck { input := .capp (.clam x A b) a, output := CalcTerm.csubst x a b, steps := ["beta"] } = .valid := by
-  simp [kernelCheck, cStep, cRegistry, h, CalcTerm.csubst]
+  simp [kernelCheck, cRuleOf, cRegistry, h, CalcTerm.csubst]
 
 /-! ## Smoke examples -/
 

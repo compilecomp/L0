@@ -29,9 +29,6 @@ machineTrans is O(registers); machineRun is O(fuel * step); register writes are 
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module. The ISA module mirrors the state shape by convention (independent definitions).
 
 ## Known Limitations

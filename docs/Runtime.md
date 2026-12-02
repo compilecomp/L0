@@ -30,9 +30,6 @@ lifecycleStep is O(1); scheduleStep is O(units); abiCheck is O(args); the error 
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module.
 
 ## Known Limitations

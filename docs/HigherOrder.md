@@ -35,9 +35,6 @@ Substitution (HoTerm.subst) recurses structurally over terms; betaStep applies t
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic. Depended on by: root module L0.lean.
 
 ## Known Limitations

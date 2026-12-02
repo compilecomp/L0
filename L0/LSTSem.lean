@@ -200,6 +200,18 @@ def annCatName : AnnCategory -> String
   | .diagnostics => "diag"
   | .provenance => "prov"
 
+/-- Deterministic payload name (the payload's identifying content is
+serialized so a digest identifies exactly what was hashed, design.md 13.3). -/
+def annPayloadName : AnnPayload -> String
+  | .typed r => "type:" ++ r.name ++ "@" ++
+    (match r.system with
+     | .constructive => "constructive"
+     | .classical => "classical"
+     | .linear => "linear"
+     | .custom n => n)
+  | .binding x => "binding:" ++ x
+  | .note x => "note:" ++ x
+
 /-- Deterministic status name. -/
 def annStatusName : AnnStatus -> String
   | .attached => "attached"
@@ -213,7 +225,8 @@ def canonicalSerialize (t : AnnTable) : String :=
   let sorted := insertionSortId t
   sorted.foldl (fun acc a =>
     acc ++ "#" ++ toString a.id ++ "/" ++ toString a.target.value ++ "/" ++
-      annCatName a.category ++ "/" ++ annStatusName a.status ++ ";") ""
+      annCatName a.category ++ "/" ++ annStatusName a.status ++ "/" ++
+      annPayloadName a.payload ++ ";") ""
 
 /-- Canonical serialization is deterministic: sorting the same table twice
 yields the same serialization. -/

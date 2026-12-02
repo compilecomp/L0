@@ -133,15 +133,19 @@ theorem memAccess_dead (st : MemStore) :
 /-! ## Mutation and release (MEM-11, MEM-12) -/
 
 /-- Authorized mutation: a write through a capability with write permission,
-recorded as a state transition. -/
+recorded as a state transition at the addressed position (addr - base within
+the allocation's content); the frame condition holds for all other positions. -/
 def memWrite (st : MemStore) (c : MemCap) (addr : MemAddr) (v : Nat) :
     MemAccessResult × MemStore :=
   if !(c.ok) then (.fault "capability-dead", st)
   else if !(c.perm.canWrite) then (.fault "no-write-permission", st)
   else if !(addr.value >= c.base && addr.value < c.bound) then (.fault "out-of-bounds", st)
   else
+    let idx := addr.value - c.base
     let updated := st.allocs.map (fun a =>
-      if a.ident = c.alloc then { a with content := a.content ++ [v], initialized := true } else a)
+      if a.ident = c.alloc then
+        { a with content := a.content.take idx ++ [v] ++ a.content.drop (idx + 1), initialized := true }
+      else a)
     (.value v, { st with allocs := updated })
 
 /-- Release: the region leaves the authorized set; further accesses through

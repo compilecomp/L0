@@ -32,9 +32,6 @@ Adequacy and correspondence checks are O(1); composition is O(links); the level 
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module.
 
 ## Known Limitations

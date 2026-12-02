@@ -2,7 +2,7 @@
 
 ## Abstract
 
-The memory architecture and memory-safety model: addresses versus references, allocation identity with generations, capability-based permissions, bounds checking, initialization tracking, the no-forged-capabilities rule, authorized mutation, release, and the memory-fault taxonomy. The module formalizes design.md L0-FOUNDATION-010. Inputs are the declared data described below; outputs are the deterministic checkers, classifications, and theorems listed, all total functions over Lean 4 core types.
+The memory architecture and memory-safety model: addresses versus references, allocation identity with generations, capability-based permissions, bounds checking, initialization tracking, the no-forged-capabilities rule, positional authorized mutation with the frame condition, release, and the memory-fault taxonomy. The module formalizes design.md L0-FOUNDATION-010. Inputs are the declared data described below; outputs are the deterministic checkers, classifications, and theorems listed, all total functions over Lean 4 core types.
 
 ## Formal Definitions
 
@@ -23,7 +23,7 @@ The memory architecture and memory-safety model: addresses versus references, al
 
 ## Algorithm
 
-memAccess and memWrite are O(allocations); memAlloc is O(allocations) and mints unique identities; the fault mapping is O(1).
+memAccess and memWrite are O(allocations); memWrite writes at the addressed position (addr minus base) and leaves all other positions unchanged (the frame condition); memAlloc is O(allocations) and mints unique identities; the fault mapping is O(1).
 
 ## Invariants
 
@@ -34,9 +34,6 @@ memAccess and memWrite are O(allocations); memAlloc is O(allocations) and mints 
 5. Allocation mints unique identities (memAlloc_unique).
 
 ## Integration Points
-
-**Depends on:** see below.
-**Depended on by:** see below.
 
 Depends on: L0.Basic, L0.Diag. Depended on by: root module.
 

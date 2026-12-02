@@ -36,9 +36,6 @@ Structure well-formedness checks every law against the witness table (O(laws * w
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: L0.Expr, root module.
 
 ## Known Limitations

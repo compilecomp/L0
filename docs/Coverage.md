@@ -31,9 +31,6 @@ The coverage checkers are O(specs * behaviors); the classification is O(matrix);
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module.
 
 ## Known Limitations

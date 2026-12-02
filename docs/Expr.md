@@ -40,9 +40,6 @@ Arity checking is O(term); addNorm is O(1) at the root; applyRule is O(registry)
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag, L0.Algebra. Depended on by: root module.
 
 ## Known Limitations

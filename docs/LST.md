@@ -13,7 +13,6 @@ The lossless semantic tree core: document and revision identity, source snapshot
 - `Trivia`
 - `TokenKind`
 - `Token`
-- `TokenTape`
 - `renderTape`
 - `SyntaxNode`
 - `NodeKind`
@@ -34,11 +33,9 @@ Span predicates are O(1); renderTape is O(total characters); partialParse is O(f
 2. Adjacent spans are ordered (spanAdjacent_le).
 3. A two-token tape renders back to its source (renderTape_roundTrip); losslessness for arbitrary tapes is the defining property of renderTape.
 4. The span of a partial parse starts at the requested position (partialParse_spanStart).
+5. The full-fidelity check requires tree coverage AND a tape-to-source round-trip (fullFidelityCheck takes the explicit tape argument so the check is never vacuous).
 
 ## Integration Points
-
-**Depends on:** see below.
-**Depended on by:** see below.
 
 Depends on: L0.Basic, L0.Diag. Depended on by: L0.LSTSem (by convention), root module.
 

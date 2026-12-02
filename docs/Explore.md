@@ -31,9 +31,6 @@ exploreStep is O(frontier + explored + edges); exploreRun is O(fuel * step) and 
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module.
 
 ## Known Limitations

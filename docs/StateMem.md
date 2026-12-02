@@ -31,9 +31,6 @@ Ownership transfer and borrowing are O(state); dependency lookup is O(edges); la
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module.
 
 ## Known Limitations

@@ -33,9 +33,6 @@ Registration and settlement are O(ledger); the verdict is O(ledger); admissibili
 
 ## Integration Points
 
-**Depends on:** see below.
-**Depended on by:** see below.
-
 Depends on: L0.Basic, L0.Diag. Depended on by: root module. The logical kernel L0.Kernel and the certificate kernel L0.CertKernel remain the acceptance authorities.
 
 ## Known Limitations

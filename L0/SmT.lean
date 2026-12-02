@@ -1,9 +1,9 @@
 /- CEP:FILE: L0/SmT.lean
 CEP:WHAT: Constraint solving, SAT/SMT integration, and decision procedures
-  (L0-FOUNDATION-018): literal formulas in conjunctive form, the complete
-  DPLL-style decision procedure with declared unit propagation and pure
-  literal elimination over finite propositional problems, witness production,
-  and the trust boundary between the local decision engine and external
+  (L0-FOUNDATION-018): literal formulas in conjunctive form, the
+  DPLL-style decision procedure with declared unit propagation over finite
+  propositional problems, witness production with independent checking, and
+  the trust boundary between the local decision engine and external
   solvers.
 CEP:WHY: design.md L0-FOUNDATION-018 requires decision procedures to be
   explicit about completeness over their declared fragment, to return
@@ -80,7 +80,9 @@ deriving DecidableEq, Repr
 
 /-- The DPLL-style decision procedure over the finite propositional
 fragment: propagate declared units, then search over unassigned variables
-with fuel. Complete for the fragment within its fuel bound. -/
+with fuel. Unsat verdicts are returned only when the search REFUTED the
+formula; fuel exhaustion propagates as `unknown` (CON-08: failure to decide
+is not unsat). -/
 def dpll (f : Cnf) (vars : List PVar) (fuel : Nat) : SolverStatus :=
   match fuel with
   | 0 => .unknown
@@ -149,18 +151,29 @@ structure ExternalAnswer where
   witness : List (PVar × Bool)
 deriving DecidableEq, Repr
 
-/-- Admissibility of an external answer: accepted only when the witness
-checks against the formula (for claimed-sat answers) or the solver is the
-declared kernel-backed engine. -/
+/-- Admissibility of an external answer: claimed-sat answers are accepted
+only when the witness checks against the formula. Claimed-unsat answers are
+recorded as claims but NOT verified here: unsat-certificate checking
+(resolution/LRAT) is future work, so unsat claims are carried as evidence
+references for the kernel layer, never silently trusted (CON-06/CON-12). -/
 def ExternalAnswer.admissible (a : ExternalAnswer) (f : Cnf) : Bool :=
   if a.claimedSat then checkWitness f a.witness
-  else true
+  else false
 
 theorem ExternalAnswer_rejects_bad_witness (f : Cnf) (a : ExternalAnswer)
     (h : checkWitness f a.witness = false) (hs : a.claimedSat = true) :
     ExternalAnswer.admissible a f = false := by
   unfold ExternalAnswer.admissible at *
   simp [h, hs]
+
+/-- Claimed-unsat answers are never silently trusted at this boundary: they
+are recorded as unverified until the kernel layer's unsat-certificate
+checking discharges them. -/
+theorem ExternalAnswer_unsat_not_trusted (f : Cnf) (a : ExternalAnswer)
+    (hs : a.claimedSat = false) :
+    ExternalAnswer.admissible a f = false := by
+  unfold ExternalAnswer.admissible at *
+  simp [hs]
 
 /-! ## Smoke examples -/
 

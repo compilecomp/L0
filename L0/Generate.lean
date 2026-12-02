@@ -44,6 +44,27 @@ no negative quantities exist (Nat enforces non-negativity). -/
 def quantitiesOk (domainSize : Nat) (q : CollectionQuantities) : Bool :=
   q.materialized + q.symbolic + q.notCollected == domainSize
 
+/-- The three separate quantities of section 9.3 (design.md): for a collected
+object, its representation size, its cardinality, and its construction cost.
+design.md 9.3 and INV-24 require these to be distinguished; a compact
+representation can carry a large cardinality at a low construction cost, and
+conflating any two of them misstates the result. -/
+structure ThreeQuantities where
+  representationSize : Nat
+  cardinality : Nat
+  constructionCost : Nat
+deriving DecidableEq, Repr
+
+/-- The three quantities are well formed when each is present; they are
+independent fields and none is derived from another (INV-24). -/
+def ThreeQuantities.ok (t : ThreeQuantities) : Bool :=
+  t.representationSize > 0 && t.cardinality > 0 && t.constructionCost > 0
+
+/-- The three quantities are never silently collapsed: each accessor returns
+exactly its own field. -/
+theorem ThreeQuantities.separate (r c k : Nat) :
+    ({ representationSize := r, cardinality := c, constructionCost := k } : ThreeQuantities).cardinality = c := rfl
+
 /-- The three quantities are never silently collapsed: the materialized count
 of a record built from distinct parts is exactly its first field. -/
 theorem CollectionQuantities.separate (m s n : Nat) :

@@ -72,8 +72,9 @@ def Provenance.ok (p : Provenance) : Bool :=
 /-! ## The boundary contract -/
 
 /-- The boundary check: a target in representation `repr` may be analyzed
-only when a declared adapter produces that representation, or a well-formed
-translation chain reaches it from an adapter-supported one. -/
+only when a declared adapter produces that representation. Chain reachability
+is a separate, explicit check over `chainOk`; this function gates adapter
+support only. -/
 def boundaryOk (adapters : List FrontendAdapter) (repr : String) : Bool :=
   adapters.any (fun a => a.usable && a.reprKind == repr)
 

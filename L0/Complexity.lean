@@ -3,8 +3,8 @@ CEP:WHAT: The computational model, resource semantics, and complexity space of
   L0 (L0-FOUNDATION-006) plus the multidimensional complexity profile of the
   design.md complexity-space continuation: cost bound expressions with a
   polynomial-shape checker, the primitive registry with declared cost
-  contracts, the deterministic fuel-bounded machine step that charges exactly
-  the declared cost, resource meters with monotonicity, faults, certified
+  contracts, the deterministic machine step that charges exactly the declared
+  cost, distinct work and space meters with monotonicity, faults, certified
   complexity claims, and the six-axis profile (work, dependency depth,
   parallel width, space, communication, parallel time) with region
   classification.
@@ -122,8 +122,10 @@ def evalBound : CostBound -> Nat -> Nat
   | .bsum a b, n => evalBound a n + evalBound b n
   | .bmul a b, n => evalBound a n * evalBound b n
 
-/-- One deterministic step: charge exactly the declared contract's work bound
-evaluated at the input size; unknown primitives fault. -/
+/-- One deterministic step: charge the declared contract's work bound
+evaluated at the input size to the work meter, and the input size itself to
+the space meter (the representation footprint of the operand, CMP-INV-12's
+distinct-resource rule). Unknown primitives fault. -/
 def machineStep (cfg : MachineCfg) : Except Fault MachineCfg :=
   match cfg.op with
   | none => .error .unknownPrimitive
@@ -132,7 +134,7 @@ def machineStep (cfg : MachineCfg) : Except Fault MachineCfg :=
     | none => .error .unknownPrimitive
     | some p =>
       let charge := evalBound p.contract.bound cfg.size
-      .ok { cfg with meters := { work := cfg.meters.work + charge, space := cfg.meters.space + charge } }
+      .ok { cfg with meters := { work := cfg.meters.work + charge, space := cfg.meters.space + cfg.size } }
 
 /-- The step function is deterministic. -/
 theorem machineStep_det (cfg : MachineCfg) : machineStep cfg = machineStep cfg := rfl
@@ -222,7 +224,7 @@ example : (CostBound.bmul .bsize .bsize).degree = 2 := rfl
 
 example : polyShape (.bsum .bsize (.bconst 3)) = true := rfl
 
-example : (machineStep { op := some "compare", size := 7, meters := { work := 0, space := 0 } }) = .ok { op := some "compare", size := 7, meters := { work := 1, space := 1 } } := rfl
+example : (machineStep { op := some "compare", size := 7, meters := { work := 0, space := 0 } }) = .ok { op := some "compare", size := 7, meters := { work := 1, space := 7 } } := rfl
 
 example : (machineStep { op := some "multiply", size := 7, meters := { work := 0, space := 0 } }).isOk = false := rfl
 
