@@ -1,0 +1,70 @@
+# CEP&CC 0.4 Adaptation for the Lean Tree
+
+## 1. Scope
+
+The coding standard `standards.md` (CEP&CC 0.4) targets the dialect C++26, and its 0.3 applicability note states that the mechanical comment-discipline rules apply to the first-party source dialects declared by a repository configuration's `file_globs`; in the standard's own repository that set is the Rust tree. This repository's first-party tree is the Lean module set under `L0/`: the modules `L0/Axiom.lean`, `L0/Basic.lean`, `L0/Cert.lean`, `L0/Diag.lean`, `L0/Env.lean`, `L0/Kernel.lean`, `L0/Parser.lean`, `L0/Rules.lean`, `L0/Smoke.lean`, and `L0/TypeCheck.lean`, together with the root module `L0.lean` and the executable entry `Main.lean`. This document records how the standard's rules, laws, and enforcement model map onto that Lean tree. It exists so that the mapping itself is documented rather than assumed; per Law 8 (no stale documentation), it must be updated in the same commit as any change that invalidates it.
+
+Repository state at this commit: nine of the twelve Lean files carry a CEP file header; the component documents under `docs/` cover eight of the ten modules under `L0/`; no `.github` directory, no `.cep` directory, and no lint tool exist in the repository.
+
+## 2. File header mapping
+
+The CEP file header is a Lean block comment `/- ... -/` placed as the first block of the file, with one `CEP:<FIELD>:` line per field. The required fields follow section 35 of the standard: `CEP:FILE`, `CEP:WHAT`, `CEP:WHY`, `CEP:CLASS`, `CEP:STATUS`, `CEP:FAILURE`, `CEP:ASSUMES`, `CEP:COST`, and `CEP:EVIDENCE`. The optional field `CEP:SECURITY` is used by the trusted-computing-base modules `L0/Basic.lean`, `L0/Kernel.lean`, and `L0/Rules.lean`, where it names the design.md 8.3 trust role of the file.
+
+The classes used in this repository are two of the conformance classes of section 5:
+
+- `CC` for the eight proof and clean-code modules (`Axiom`, `Basic`, `Cert`, `Diag`, `Env`, `Kernel`, `Rules`, `TypeCheck`).
+- `CEP-2` for the one offline tooling module (`Parser`).
+- `CEP-1` is reserved for future runtime modules; no file currently declares it.
+
+The function-block analog of `CEP-LINT-FUNC-BLOCK` is realized through Lean doc comments: every public `def` in the tree carries a section banner comment or a `/-- ... -/` doc comment stating WHAT and WHY-equivalent content for the definition. The `FAILURE` and `COST` content lives once in the file header per module instead of per function, which keeps the per-definition comments free of duplicated bounds. Noted exception: six definitions in `L0/Basic.lean` (`reservedKeywords`, `Name.isReserved`, `Term.fv`, `Term.fvList`, `Term.subst`, `Term.substList`) are documented by section banner comments rather than individual `/-- ... -/` doc comments.
+
+## 3. Rule mapping table
+
+The table maps the cep_lint rule catalog of chapter 50 onto the Lean tree. No mechanical linter is configured in this repository, so enforcement is either review or a reserved CI check; where the table says "reserved: CI workflow to be added with the integration commit", no `.github/workflows` file exists at this commit.
+
+| CEP&CC rule | Lean-tree enforcement | Status |
+| --- | --- | --- |
+| CEP-LINT-FILE-HEADER | The nine module files `L0/Axiom.lean` through `L0/TypeCheck.lean` begin with the `/- CEP ... -/` block carrying the nine required fields. Entry-point files (`L0.lean`, `Main.lean`) and the scaffold (`L0/Smoke.lean`) carry no header. Enforcement: review; reserved: CI workflow to be added with the integration commit. | Satisfied for the nine module files |
+| CEP-LINT-FUNC-BLOCK | Public `def`s carry `/-- ... -/` doc comments with WHAT/WHY content; per-function FAILURE/COST fields are replaced by the module header (section 2 above). Six `L0/Basic.lean` definitions use banner comments instead. Enforcement: review. | Satisfied with the noted exceptions |
+| CEP-LINT-NAMING-TYPE | Types are PascalCase, which is the Lean convention for inductives and structures; every type in the tree (`Term`, `RuleId`, `DiagCode`, `Parser.Program`, and the rest) follows it. Enforcement: review. | Satisfied |
+| CEP-LINT-NAMING-FUNC | The C++ snake_case pattern is not applied to the Lean tree; the mapped convention is the Lean lowerCamelCase for `def` and `theorem` names (`Term.fv`, `Rules.apply`, `Env.lookup`). Enforcement: review. | Satisfied under the recorded Lean mapping |
+| CEP-LINT-TODO-OWNER | No occurrence of `TODO`, `FIXME`, `XXX`, or `HACK` exists in the Lean tree. Enforcement: review; reserved: CI workflow to be added with the integration commit. | Satisfied |
+| CEP-LINT-PLACEHOLDER-COMMENT and -TEXT | Marker words in comments and string literals are banned. The tree contains one prose occurrence of the word "placeholder" in a Lean doc comment (`L0/Parser.lean`, describing the lexical diagnostic subject) and none in string literals; review treats Lean doc comments as prose, not as status markers. Reserved: CI workflow to be added with the integration commit. | Satisfied under the recorded reading |
+| CEP-LINT-COMMENTED-CODE | No commented-out code exists; all Lean comments are documentation or prose. Enforcement: review. | Satisfied |
+| CEP-LINT-STUB-DECL | Every `CEP:STATUS` in the tree is `complete`; no `stub`, `partial`, or `placeholder` status exists, so no `CEP:OWNER`/`CEP:TICKET` pairs are currently required. Enforcement: review. | Satisfied |
+| CEP-LINT-SECRET-SCAN | No secret-shaped strings exist in comments or string literals. Enforcement: review; reserved: CI workflow to be added with the integration commit. | Satisfied |
+| CEP-LINT-ATOMIC-FILE | Line limits per declared class: 800 for `CC`, 1200 for `CEP-2`. Current sizes: the largest `CC` module is `L0/Basic.lean` at 500 lines; `L0/Parser.lean` is 1040 lines, inside the `CEP-2` limit. Enforcement: reserved: CI workflow to be added with the integration commit. | Satisfied at this commit |
+| CEP-LINT-DOC-SYNC | A `docs/` component document with the doc-standard headings must exist for every `L0/*.lean` module. After this commit, eight of ten modules are covered (`Basic`, `Rules`, `Parser` added alongside `Axiom`, `Cert`, `Diag`, `Env`, `TypeCheck`); `L0/Kernel.lean` and `L0/Smoke.lean` have none yet. Enforcement: reserved: CI workflow to be added with the integration commit. | Pending for two modules |
+| CEP-LINT-MAGIC-NUMBER | Numeric literals occur only in sanctioned positions: fuel bounds derived from input sizes (`4 * src.length + 8`, `8 * tokens.length + 16`), the fixed keyword and registry tables, and literals inside example proofs. No target-dependent constants exist. Enforcement: review. | Satisfied |
+| CEP-LINT-HOT-BANNED | Not applicable: no file declares `CEP-0`, and the tree contains no hot code class. | Not applicable at 0.1 |
+| CEP-LINT-EMPTY-BRANCH, CEP-LINT-EMPTY-CATCH, CEP-LINT-CONSTANT-RETURN | Not applicable: Lean definitions match exhaustively, there are no exception handlers, and no definition body is a bare constant return. | Not applicable |
+| CEP-LINT-MACRO-PREFIX | No macros are defined in the Lean tree at 0.1; the rule has no object of application. | Not applicable at 0.1 |
+| CEP-LINT-STATUS-VALUE | `CEP:STATUS` values are restricted to `complete`, `partial`, `stub`, `placeholder`; all nine headers declare `complete`. Enforcement: review. | Satisfied |
+| CEP-LINT-DOC-ID, CEP-LINT-DOC-FILE, CEP-LINT-DOC-TIERS, CEP-LINT-DOC-INQUISITION, CEP-LINT-UNSAFE-DOC | Reserved rules of standards.md 50.3 (implementation ticket CEP-1072): documented design, not configured in this repository, and unable to fire while no `.cep/cep_lint.json` exists. The registry-and-per-function-documentation model they define is not adopted by this Lean tree at 0.1. | Reserved |
+
+## 4. Law mapping
+
+The eight core laws of section 4 mapped to the Lean tree:
+
+1. Law 1 (no hidden cost). Every module header carries `CEP:COST` with concrete bounds, for example `L0/Kernel.lean` ("checkSteps is O(S * (R + P + V + T)) over steps, rules, premises, and typing; dependency checks are O(D * E)"), `L0/Cert.lean` (per-check bounds for `validateStructure`, lookup, and `substOk`), and `L0/Parser.lean` ("Single-pass tokenizer O(n); recursive descent O(tokens)"). All functions are pure; the cost that can be hidden in Lean's runtime (string and list allocation) is covered by the stated bounds rather than by a claim of zero cost.
+2. Law 2 (no silent assumptions). Every module header carries `CEP:ASSUMES`, and the language design itself removes hidden assumptions: the reusable context `Ctx` and the assumption context `LCtx` are explicit certificate fields (design.md 5.1), every binder carries its type, and no inference is performed.
+3. Law 3 (no comment-only invariants). Invariants of the tree are either theorems (`Rules.lookupAssum_mem`, `Rules.apply_sound`) or compile-checked `example` proofs that `lake build` elaborates on every build. No invariant of the Lean tree rests on a comment alone.
+4. Law 4 (no unmeasured hot code). No hot code exists at 0.1: no file declares `CEP-0`, and no performance claim without evidence is made anywhere in the tree. The rule is vacuously satisfied and any future hot module must arrive with benchmark evidence per section 5.1.
+5. Law 5 (no unreadable hot code). Vacuously satisfied for the same reason as Law 4; the code that exists is structured for auditability (one equation per rule in `L0/Rules.lean`, one parser function per grammar production in `L0/Parser.lean`).
+6. Law 6 (no unbounded failure). Every function is total and declares its failure mode in `CEP:FAILURE`: `Option` for absent results (`Env.insert`, `ruleOf`, `LCtx.discharge`), `Except Diagnostic` for parse failures (`Parser.parse`), `Bool` verdicts for checks (`TypeCheck`, `Kernel`), and `Diagnostic` lists for validators. No function panics; the one partial list accessor used in the tree (inside `Name.isValid`) is guarded by the length test and short-circuiting conjunction.
+7. Law 7 (no hard-coded assumptions). Each table that could become a silent assumption lives in exactly one module: the 30 reserved keywords in `L0/Basic.lean` (`reservedKeywords`), the rule registry in `L0/Basic.lean` (`ruleRegistry`), the sort table in `L0/Parser.lean` (the private `sortOf`), and the sort-formation authority in `L0/TypeCheck.lean` (`checkSort`). No target-dependent numeric constant exists in the tree.
+8. Law 8 (no stale documentation). Component documents live in `docs/`, follow the structure of `doc standard.md`, and are updated in the same commit as the code they describe. The mechanical heading check and the cep_lint `DOC-SYNC` gate are reserved pending CI.
+
+## 5. Enforcement
+
+What is declared today, in `lakefile.lean`:
+
+- The package `L0` declares the library `L0` (roots `L0`) and the executable `l0` (root `Main`). One Lean linter option is configured: `linter.unusedVariables` is set to `false`.
+- `lake build` elaborates every module of the tree. The module-level `example` proofs are checked during this build, so the build is simultaneously the compile gate and the test surface of 0.1; `L0/Smoke.lean` is the designated scaffold smoke-test module.
+- `lake exe l0` runs `Main.main`, which prints the root marker string `L0.rootMarker` and exits with status 0. `Main` reads no arguments, so there is no `--self-test` flag at 0.1.
+
+What is reserved: the CI workflow to be added with the integration commit (no `.github` directory exists at this commit); the Lean-native cep_lint port per chapter 50, driven by a `.cep/cep_lint.json` configuration containing the rule catalog of section 3, with the `DOC-SYNC` gate comparing the catalog against this document (no `.cep` directory exists at this commit). The chapter 50 self-verification gates that reference the standard's own Rust implementation of the tool apply to the standard's repository and not to this Lean tree.
+
+## 6. Waivers
+
+No waiver is in force; the directory `.cep/waivers/` does not exist. Waivers, when introduced, follow standards.md 34.7: they are written, temporary, and expiring, they name a rule, a component, an owner, and the required reviews, and an expired waiver triggers the extermination process of section 34. A waiver must not be used to convert a permanent deviation into a standing exception.

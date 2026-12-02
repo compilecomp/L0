@@ -1,0 +1,104 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-github-cache: true
+      - name: Build
+        run: lake build
+      - name: Self-test (design.md 13, standards.md 50.6)
+        run: lake exe l0 --self-test
+
+  docs-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Component documentation exists for every module (CEP-LINT-DOC-SYNC)
+        run: |
+          missing=0
+          for f in L0/*.lean; do
+            base=$(basename "$f" .lean)
+            if [ ! -f "docs/${base}.md" ]; then
+              echo "missing docs/${base}.md for $f"
+              missing=1
+            fi
+          done
+          exit $missing
+      - name: Documentation sections follow doc standard.md
+        run: |
+          fail=0
+          for f in docs/TypeCheck.md docs/Rules.md docs/Cert.md docs/Axiom.md docs/Diag.md docs/Env.md docs/Parser.md docs/Kernel.md docs/Soundness.md docs/Stdlib.md docs/Tests.md docs/Basic.md docs/Smoke.md; do
+            for sec in "## Abstract" "## Formal Definitions" "## Algorithm" "## Invariants" "## Integration Points" "## Known Limitations"; do
+              if ! grep -qF "$sec" "$f"; then
+                echo "$f missing section: $sec"
+                fail=1
+              fi
+            done
+          done
+          exit $fail
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: CEP file headers on first-party sources (CEP-LINT-FILE-HEADER)
+        run: |
+          fail=0
+          for f in L0/*.lean L0.lean Main.lean; do
+            if ! head -20 "$f" | grep -q "CEP:FILE:"; then
+              echo "$f missing CEP file header"
+              fail=1
+            fi
+            for field in CEP:WHAT CEP:WHY CEP:CLASS CEP:STATUS CEP:FAILURE CEP:ASSUMES CEP:COST CEP:EVIDENCE; do
+              if ! head -25 "$f" | grep -q "$field"; then
+                echo "$f missing $field"
+                fail=1
+              fi
+            done
+          done
+          exit $fail
+      - name: No anonymous work markers (CEP-LINT-TODO-OWNER)
+        run: |
+          if grep -rnE "TODO|FIXME|XXX|HACK" L0/ Main.lean L0.lean; then
+            exit 1
+          fi
+      - name: No placeholder vocabulary (CEP-LINT-PLACEHOLDER)
+        run: |
+          if grep -rniE "not implemented|unimplemented|tbd|wip" L0/ Main.lean L0.lean --include="*.lean" | grep -v "CEP:"; then
+            exit 1
+          fi
+      - name: Secret scan (CEP-LINT-SECRET-SCAN)
+        run: |
+          if grep -rniE "(password|passwd|secret_key|api_key|apikey)[[:space:]]*=" L0/ Main.lean L0.lean --include="*.lean"; then
+            exit 1
+          fi
+      - name: Atomic file line limits (CEP-LINT-ATOMIC-FILE)
+        run: |
+          fail=0
+          check_file () {
+            f="$1"
+            lines=$(wc -l < "$f")
+            class=$(grep -m1 "CEP:CLASS:" "$f" | awk '{print $2}')
+            case "$class" in
+              CEP-0|HPC-0|RCS-0) limit=400 ;;
+              CEP-1|HPC-1|RCS-1|CC|FFI) limit=800 ;;
+              *) limit=1200 ;;
+            esac
+            if [ "$lines" -gt "$limit" ]; then
+              echo "$f has $lines lines (limit $limit for $class)"
+              fail=1
+            fi
+          }
+          for f in L0/*.lean L0.lean Main.lean; do
+            check_file "$f"
+          done
+          exit $fail
