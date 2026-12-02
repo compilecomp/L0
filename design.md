@@ -37081,3 +37081,7488 @@ My proposed order is:
 
 
 **One important observation:** We have specified many of L0's components, but we have not yet proven that they form one coherent, mechanically verified system. That eventually requires a dedicated integration and formalization phase. Writing specifications is the blueprint; the actual Lean definitions, proofs, native implementations, and correspondence certificates are the building itself.
+
+
+Yes. This is a much more interesting way to organize our complexity space. We should build a **regional map of computational complexity**, where algorithms, programs, and problems are classified according to how much computation they require, how that computation is structured, and under which conditions their costs apply.
+
+The important part is that we should not sort everything using just one Big-O value. That would throw away much of the information we're trying to study.
+
+## **1. The complexity space should have multiple axes**
+
+I propose that every algorithm or program receive a multidimensional complexity profile.
+
+\\[ \boxed{ \mathcal C(A)= (W,D,Q,S,C,T_P) } \\]
+
+| Dimension | What it measures                                                                     |
+| --------- | ------------------------------------------------------------------------------------ |
+| \\(W\\)   | Total computational work or number of operations                                     |
+| \\(D\\)   | Dependency depth: longest chain of operations that must occur sequentially           |
+| \\(Q\\)   | Available parallel width: how many operations can potentially execute simultaneously |
+| \\(S\\)   | Memory and space requirements                                                        |
+| \\(C\\)   | Communication and data-transfer requirements                                         |
+| \\(T_P\\) | Execution time using \\(P\\) processing units                                        |
+
+This directly addresses your question:
+
+**How many things have to happen at once for a computation to finish within a given amount of time?**
+
+We need to distinguish two quantities:
+
+- **Available parallelism:** How many independent operations could happen simultaneously?
+- **Required parallelism:** How many processing units are needed to achieve a specified execution-time bound?
+
+The second can be defined as:
+
+\\[ P\_{\min}(n,\tau) = \min\\{P:T_P(n)\leq\tau\\} \\]
+
+This matters because an algorithm might be capable of enormous parallelism without actually needing it to produce the correct answer. It needs that parallelism only when a particular performance target is imposed.
+
+## **2. Work, depth, and simultaneous operations**
+
+Consider adding \\(n\\) numbers.
+
+There are two approaches.
+
+**Approach A: Sequential addition**
+
+**+**
+
+**+**
+
+**+**
+
+**+**
+
+**+**
+
+**+**
+
+**+**
+
+Operations depend on preceding results.
+
+Total work
+
+**Θ(n)**
+
+Depth
+
+**Θ(n)**
+
+Parallel width
+
+**Θ(1)**
+
+Processors needed
+
+**1**
+
+**Approach B: Balanced parallel reduction**
+
+**1**
+
+**2**
+
+**3**
+
+**4**
+
+**5**
+
+**6**
+
+**7**
+
+**8**
+
+↓ First round: independent additions
+
+↓ Second round
+
+↓ Final round
+
+Total work
+
+**Θ(n)**
+
+Depth
+
+**Θ(log n)**
+
+Maximum parallel width
+
+**Θ(n)**
+
+Ideal processors for depth
+
+**Θ(n)**
+
+Illustrative dependency graphs for a parallel reduction. Both perform linear total work, but their dependency structures differ substantially.
+
+This is exactly why work and depth must be separate.
+
+Both approaches perform linear work, but one has a linear dependency chain while the other exposes many independent operations.
+
+For a standard parallel computation model:
+
+\\[ T_P(n)\geq \max\left( \frac{W(n)}{P}, D(n) \right) \\]
+
+There are fundamental limits on how much processors can accelerate a computation. Simply throwing more processors at a sequential dependency chain does not remove that chain.
+
+## **3. Big-O should classify every dimension separately**
+
+We should classify algorithms and code using asymptotic bounds.
+
+O(1)
+
+O(log n)
+
+O(n)
+
+O(n log n)
+
+O(n²)
+
+O(2ⁿ)
+
+10203040506050100150200Input size nGrowth
+
+\\(O(1):\\;\text{1},\quad O(\log_2 n):\\;\text{6}\\)
+
+\\(O(n):\\;\text{64},\quad O(n\log_2 n):\\;\text{384}\\)
+
+\\(O(n^2):\\;\text{4,096},\quad O(2^n):\\;\text{1.84}\times10^{19}\\)
+
+View
+
+\\(\text{All curves}\\)\\(O(1)\\)\\(O(\log_2 n)\\)\\(O(n)\\)\\(O(n\log_2 n)\\)\\(O(n^2)\\)\\(O(2^n)\\)
+
+\\(n\\)
+
+48163264
+
+Give feedback
+
+The familiar regions include:
+
+| Complexity region | Growth                  |
+| ----------------- | ----------------------- |
+| Constant          | \\(O(1)\\)              |
+| Logarithmic       | \\(O(\log n)\\)         |
+| Linear            | \\(O(n)\\)              |
+| Linearithmic      | \\(O(n\log n)\\)        |
+| Polynomial        | \\(O(n^k)\\)            |
+| Exponential       | \\(O(c^n)\\), \\(c>1\\) |
+| Factorial         | \\(O(n!)\\)             |
+
+However, these labels need to be applied separately to work, depth, space, and other costs.
+
+For example, an algorithm might have:
+
+\\[ W(n)=O(n^3) \\]
+
+\\[ D(n)=O(\log^2 n) \\]
+
+\\[ S(n)=O(n^2) \\]
+
+It is cubic in total work but has much lower parallel depth.
+
+We should not call it simply an \\(O(n^3)\\) algorithm and discard everything else.
+
+Also, Big-O is an upper bound, not necessarily a tight characterization. L0 should record \\(O\\), \\(\Omega\\), and \\(\Theta\\) separately, whenever the corresponding bounds are established.
+
+## **4. Conditions determine which region an algorithm occupies**
+
+This is another important part of your proposal.
+
+Complexity can depend on more than input size.
+
+An algorithm may have different behavior depending on:
+
+- Number of variables.
+- Number of constraints.
+- Number of edges.
+- Graph density.
+- Treewidth.
+- Branching factor.
+- Number of simultaneously active states.
+- Input sparsity.
+- Number of processors.
+- Data distribution.
+- Whether a solution exists.
+- Output size.
+
+We should therefore support **conditional complexity regions**.
+
+Define an input parameter vector:
+
+\\[ \mathbf n=(n,k,m,d,\ldots) \\]
+
+Then define a region:
+
+\\[ \mathcal R_i= \left\\{ (A,x): \Phi_i(x) \land \mathcal C(A,x)\preceq B_i(\mathbf n) \right\\} \\]
+
+Where:
+
+- \\(\Phi_i\\) is the condition defining the region.
+- \\(\mathcal C(A,x)\\) is the algorithm's resource profile.
+- \\(B_i\\) defines the permitted asymptotic bounds.
+
+For example, a graph algorithm might be exponential in treewidth \\(k\\), but polynomial in graph size \\(n\\):
+
+\\[ O(2^k n^3) \\]
+
+That belongs to a different parameterized region from an algorithm requiring \\(O(2^n)\\) work.
+
+When \\(k\\) is small, this distinction can be extremely important.
+
+## **5. The actual regional map**
+
+I propose dividing the complexity space into several overlapping region families.
+
+## **Proposed complexity regions**
+
+**Region A: Sequential computation**
+
+Low available parallelism
+
+Work and depth are closely related. Most operations depend on preceding operations.
+
+Example classification: W = Θ(n), D = Θ(n), Q = Θ(1).
+
+**Region B: Highly parallel computation**
+
+High available parallelism
+
+Large quantities of independent work can be performed simultaneously.
+
+Example classification: W = Θ(n), D = Θ(log n), Q = Θ(n).
+
+**Region C: Dependency-constrained computation**
+
+High sequential dependency
+
+Operations depend heavily on earlier results, limiting possible acceleration.
+
+**Region D: Memory-dominated computation**
+
+Memory capacity, bandwidth, access patterns, or storage complexity dominate performance.
+
+**Region E: Communication-dominated computation**
+
+Moving data and synchronizing operations impose the major costs.
+
+**Region F: Superpolynomial computation**
+
+Work or another required resource grows faster than any polynomial under the declared model.
+
+**Region G: Parameterized computation**
+
+Complexity is characterized using structural parameters in addition to input size.
+
+These are conceptual region families. Their actual membership requires precise mathematical bounds and conditions. They may overlap.
+
+These should not be mutually exclusive boxes. An algorithm can be polynomial-work, highly parallel, and memory-dominated at the same time.
+
+Our regional system should therefore behave like a multidimensional map, not a filing cabinet.
+
+## **6. Classifying actual algorithms and code**
+
+We should have three different classification objects.
+
+**Problem classification**
+
+How difficult is the underlying computational problem, independently of a particular implementation?
+
+**Algorithm classification**
+
+How much work, depth, memory, and communication does a particular algorithm require?
+
+**Implementation classification**
+
+How expensive is the actual code, including its data structures, allocations, library calls, and machine-level behavior?
+
+These must never be confused.
+
+For example, an algorithm may have a proven \\(O(n\log n)\\) work bound, while a particular implementation accidentally performs \\(O(n^2)\\) operations because of a poor data structure.
+
+L0 should be able to derive symbolic cost expressions from program semantics, including loop bounds, recurrences, recursive calls, data dependencies, and memory operations.
+
+Its results should be classified as:
+
+- Proven upper bound.
+- Proven lower bound.
+- Tight bound.
+- Conditional bound.
+- Amortized bound.
+- Expected bound.
+- Approximation.
+- Candidate estimate.
+- Unknown.
+
+We must not promise an exact automatic Big-O classification for arbitrary programs. Some general program properties are undecidable, so unknown must remain a legitimate result.
+
+## **7. The formal architecture I would add to FOUNDATION-006**
+
+I would define the complexity space as:
+
+\\[ \boxed{ \mathfrak C= ( \mathcal M, \mathcal I, \mathcal G, \mathcal D, \mathcal R, \preceq ) } \\]
+
+Where:
+
+- \\(\mathcal M\\): computational machine models.
+- \\(\mathcal I\\): input and structural parameter domains.
+- \\(\mathcal G\\): operation and dependency graphs.
+- \\(\mathcal D\\): resource dimensions.
+- \\(\mathcal R\\): formally defined complexity regions.
+- \\(\preceq\\): region and resource-bound ordering.
+
+Every region should have:
+
+1. Formal membership conditions.
+2. Input-domain restrictions.
+3. Resource-bound definitions.
+4. Dependency and parallelism characteristics.
+5. Applicable computational model.
+6. Evidence establishing membership.
+7. Explicit boundaries and exclusions.
+
+And every algorithm or program should be assignable to multiple compatible regions, rather than forced into exactly one.
+
+## **8. One more important feature: transitions between regions**
+
+I think we should also track how an algorithm moves between regions when its conditions change.
+
+For example:
+
+- A problem with sparse inputs may fall into a favorable region.
+- Increasing graph density may change memory and work complexity.
+- Increasing parallel processors may reduce execution time until dependency depth becomes the bottleneck.
+- Increasing a structural parameter may move an algorithm from practical to exponential behavior.
+- Changing the representation may change the operation count or space requirement.
+
+This creates a map of not only where algorithms belong, but also **what causes them to move between complexity regions**.
+
+That is particularly important for our symbolic solution-space research.
+
+
+
+# L0-FOUNDATION-028: Termination, Progress, Liveness, and Fairness Verification
+
+**Status:** Research Specification  
+**Category:** Formal Verification / Program Semantics / Temporal Reasoning  
+**Version:** 1.0  
+**Dependencies:**
+- L0-FOUNDATION-017: Formal Reasoning, State-Space Exploration, and Counterexample Discovery
+- L0-FOUNDATION-019: Proof Certificates, Proof Checking, and Independent Verification
+- L0-FOUNDATION-020: Proof Kernel Architecture, TCB, and Kernel Soundness
+- L0-FOUNDATION-021: Semantic Model Architecture and Target Correspondence
+- L0-FOUNDATION-024: Program Semantics, Operational Semantics, and Formal Execution Models
+- L0-FOUNDATION-025: Program Completeness, Specification Coverage, and Behavioral Closure
+- L0-FOUNDATION-027: Program Invariants, Contracts, and Compositional Correctness
+
+---
+
+## 1. Purpose
+
+L0-FOUNDATION-028 defines the formal framework through which L0 verifies:
+
+1. Whether a computation terminates.
+2. Whether a computation can terminate.
+3. Whether every admissible execution eventually terminates.
+4. Whether a system makes useful progress.
+5. Whether pending operations eventually complete.
+6. Whether starvation, deadlock, livelock, or indefinite blocking can occur.
+7. Whether fairness assumptions are necessary and justified.
+8. Whether progress guarantees hold under concurrency, nondeterminism, and environmental interference.
+9. Whether progress occurs within a specified time, execution-step, or resource bound.
+10. Whether a system that intentionally executes indefinitely satisfies its intended behavioral requirements.
+
+The system must distinguish between a program that is required to finish and one that is required to remain operational while responding correctly to events.
+
+For example:
+
+- A mathematical function may be required to terminate for every input in its declared domain.
+- A transaction handler may be required to eventually complete or reject every accepted transaction.
+- An operating system scheduler must provide scheduling guarantees without requiring the operating system itself to terminate.
+- A network service may run indefinitely while guaranteeing that every valid request receives a response under stated environmental conditions.
+
+These are different verification problems and must not be collapsed into a single termination check.
+
+The governing principle is:
+
+> L0 must verify the temporal guarantees required by the specification, rather than assuming that every correct computation must eventually stop.
+
+---
+
+## 2. Core Conceptual Distinctions
+
+L0 must maintain separate concepts for the following properties.
+
+| Property | Meaning |
+|---|---|
+| Termination | A computation eventually reaches an accepted terminal outcome. |
+| Partial correctness | If an accepted outcome occurs, the required postcondition holds. |
+| Total correctness | The required postcondition holds and the computation terminates under the specified execution model. |
+| Progress | The system continues advancing according to a declared notion of useful activity. |
+| Liveness | A required event or condition eventually occurs. |
+| Fairness | Execution restrictions prevent certain continuously or repeatedly enabled actions from being indefinitely ignored. |
+| Deadlock freedom | The system cannot reach a prohibited state in which required progress is impossible because of blocking dependencies. |
+| Starvation freedom | A particular eligible operation cannot be postponed indefinitely by competing activity. |
+| Bounded response | A required response occurs within a specified resource, step, or time bound. |
+
+These properties are related, but none is a general substitute for another.
+
+In particular:
+
+- Termination does not imply correctness.
+- Partial correctness does not imply termination.
+- Deadlock freedom does not imply starvation freedom.
+- System-wide progress does not imply progress for every individual operation.
+- Fairness does not automatically imply completion.
+- Eventual completion does not imply bounded completion.
+- A finite amount of successful testing does not establish an unbounded termination guarantee.
+
+---
+
+## 3. Execution Model
+
+### 3.1 Base execution structure
+
+This specification uses the execution model defined in FOUNDATION-024.
+
+Let an execution model be:
+
+\[
+\mathcal M=(X,I,\rightarrow,O,E,F,R,V)
+\]
+
+where:
+
+- \(X\) is the set of possible configurations.
+- \(I\subseteq X\) is the set of initial configurations.
+- \(\rightarrow\) is the transition relation.
+- \(O\) maps executions to observable behavior.
+- \(E\) represents environmental behavior.
+- \(F\) represents execution faults and failure conditions.
+- \(R\) represents resource accounting.
+- \(V\) identifies the semantic model and version.
+
+An execution is a finite or infinite sequence:
+
+\[
+\pi=x_0,x_1,x_2,\ldots
+\]
+
+such that:
+
+\[
+x_0\in I
+\]
+
+and:
+
+\[
+x_i\rightarrow x_{i+1}
+\]
+
+for every transition occurring in the execution.
+
+Transitions may carry labels identifying:
+
+- The executing thread or process.
+- The instruction or operation.
+- The action performed.
+- The relevant synchronization event.
+- The environmental event.
+- The resource cost.
+- The resulting observable event.
+
+The execution model must identify whether transitions are deterministic, nondeterministic, probabilistic, or controlled by an explicit strategy.
+
+### 3.2 Terminal configurations
+
+A terminal configuration is not merely a configuration without an outgoing transition.
+
+L0 must classify terminal outcomes explicitly.
+
+At minimum:
+
+```text
+TerminalOutcome =
+    NormalReturn
+  | AcceptedResult
+  | DeclaredRejection
+  | DeclaredException
+  | DeclaredCancellation
+  | Fault
+  | Stuck
+  | Deadlock
+  | ResourceExhaustion
+  | EnvironmentTermination
+```
+
+The specification determines which outcomes count as acceptable completion.
+
+For example, a parser may legitimately terminate with a syntax error. A memory allocator must not classify an invalid memory access as successful termination merely because execution stopped.
+
+L0 must distinguish:
+
+1. Normal completion.
+2. Acceptable exceptional completion.
+3. Declared rejection.
+4. Unexpected failure.
+5. Stuck execution.
+6. Deadlocked execution.
+7. Resource exhaustion.
+8. Environmental termination.
+
+A specification may permit some exceptional outcomes while prohibiting others.
+
+### 3.3 Maximal executions
+
+A finite execution is maximal when it cannot be extended under the execution model.
+
+An infinite execution is also maximal.
+
+A finite execution ending in a stuck configuration is therefore maximal, but it is not necessarily a successful termination.
+
+This distinction is essential when verifying must-termination.
+
+L0 must never infer successful termination solely from the absence of additional transitions.
+
+---
+
+## 4. Termination Semantics
+
+### 4.1 Basic termination
+
+For an execution starting at configuration \(x\), define:
+
+\[
+Terminates(\pi)
+\]
+
+to mean that the execution reaches an accepted terminal outcome.
+
+A basic may-termination property is:
+
+\[
+MayTerminate(x)
+\iff
+\exists \pi\in Executions(x):
+Terminates(\pi)
+\]
+
+This establishes that at least one execution can terminate.
+
+It does not establish that the computation always terminates.
+
+For a system with nondeterministic behavior, one branch might terminate while another runs forever.
+
+### 4.2 Must-termination
+
+Must-termination requires every admissible maximal execution to reach an accepted terminal outcome.
+
+\[
+MustTerminate(x)
+\iff
+\forall \pi\in MaxExecutions(x):
+Terminates(\pi)
+\]
+
+The admissible execution set must be defined by the execution model and its declared environmental assumptions.
+
+L0 must distinguish:
+
+- Unrestricted must-termination.
+- Must-termination under a declared environment.
+- Must-termination under scheduler fairness.
+- Must-termination under a resource budget.
+- Probabilistic almost-sure termination.
+
+These are different claims.
+
+For example:
+
+\[
+MustTerminate(x)
+\]
+
+is generally stronger than:
+
+\[
+FairMustTerminate(x)
+\]
+
+because the latter excludes executions that violate the declared fairness constraints.
+
+The final result must disclose which interpretation was verified.
+
+### 4.3 Termination under assumptions
+
+A conditional termination claim must explicitly identify its assumptions.
+
+Let \(A\) be a set of environmental and execution assumptions.
+
+Then:
+
+\[
+MustTerminate(x\mid A)
+\]
+
+means every admissible execution satisfying \(A\) reaches an accepted terminal outcome.
+
+Possible assumptions include:
+
+- An input is finite.
+- A network eventually responds.
+- A scheduler eventually runs eligible threads.
+- A lock holder eventually releases the lock.
+- A hardware operation eventually completes.
+- A resource remains available.
+- An external service eventually returns.
+- The environment does not indefinitely suspend execution.
+
+Assumptions must not be silently introduced merely because they make a proof easier.
+
+L0 must report assumptions as part of the verification result and track their proof or validation status.
+
+### 4.4 Normal termination versus acceptable termination
+
+A function may terminate by returning a value, returning an error, throwing an exception, or being cancelled.
+
+These outcomes need separate specifications.
+
+For example:
+
+\[
+TerminatesNormally(P,x)
+\]
+
+and:
+
+\[
+TerminatesAcceptably(P,x)
+\]
+
+must not be treated as identical.
+
+A contract may specify:
+
+\[
+Pre(x)\Rightarrow
+\left(
+NormalReturn(y)\Rightarrow Post(x,y)
+\right)
+\]
+
+and separately:
+
+\[
+Pre(x)\Rightarrow
+MustTerminate(P,x)
+\]
+
+The termination condition must cover every relevant execution outcome.
+
+### 4.5 Termination strategies
+
+Some systems contain both a controller and an adversarial or nondeterministic environment.
+
+For these systems, L0 must support strategy-based termination.
+
+Let:
+
+- \(S\) be the set of controller strategies.
+- \(E\) be the set of admissible environmental strategies.
+- \(Outcome(s,e,x)\) be the resulting execution.
+
+Then:
+
+\[
+StrategicTermination(x)
+\iff
+\exists s\in S:
+\forall e\in E:
+Terminates(Outcome(s,e,x))
+\]
+
+This is stronger than finding one terminating execution.
+
+The strategy must work against every environmental behavior permitted by the model.
+
+This capability is particularly relevant to:
+
+- Protocol controllers.
+- Interactive systems.
+- Scheduling algorithms.
+- Game-solving.
+- Distributed coordination.
+- Adaptive resource allocation.
+
+The strategy's observation model and permitted actions must be explicit.
+
+---
+
+## 5. Partial Correctness and Total Correctness
+
+L0 must integrate termination verification with the contract system defined in FOUNDATION-027.
+
+### 5.1 Partial correctness
+
+A program \(P\) is partially correct relative to precondition \(Pre\) and postcondition \(Post\) when every accepted normal result satisfies the postcondition.
+
+In Hoare-style notation:
+
+\[
+\{Pre\}\ P\ \{Post\}
+\]
+
+This does not establish that \(P\) terminates.
+
+An infinite execution does not violate ordinary partial correctness unless the contract separately places requirements on that execution.
+
+### 5.2 Total correctness
+
+Total correctness requires both termination and postcondition satisfaction.
+
+\[
+TotalCorrect(P,Pre,Post)
+\]
+
+requires:
+
+\[
+\forall x:
+Pre(x)\Rightarrow
+\left(
+MustTerminate(P,x)
+\land
+PostSatisfied(P,x)
+\right)
+\]
+
+The exact outcome conditions must distinguish normal, exceptional, and declared failure results.
+
+### 5.3 Contract integration
+
+FOUNDATION-027 defines the general contract structure.
+
+This specification extends its temporal contract vocabulary with:
+
+```text
+TerminationContract =
+    MayTerminate
+  | MustTerminate
+  | MustTerminateUnder(Assumptions)
+  | FairMustTerminate(FairnessProfile)
+  | AlmostSurelyTerminates(ProbabilityBound)
+  | TerminatesWithin(ResourceBound)
+  | NoTerminationRequirement
+```
+
+The last case is important.
+
+A persistent service may have no requirement to terminate as a whole, while still requiring every accepted request to complete.
+
+A contract may combine several guarantees, such as:
+
+```text
+ServiceContract:
+    MustRemainOperational
+    EveryAcceptedRequestEventuallyCompletes
+    NoDeadlock
+    NoStarvation
+    ResponseWithin(Deadline)
+```
+
+The contract must identify which properties apply to the entire process, individual operations, threads, sessions, or transactions.
+
+---
+
+## 6. Ranking Functions and Termination Proofs
+
+### 6.1 Ranking functions
+
+A ranking function maps program states to elements of a well-founded ordered set.
+
+\[
+\rho:X\rightarrow W
+\]
+
+where \(W\) has a well-founded relation \(\prec\).
+
+For every relevant transition:
+
+\[
+x\rightarrow x'
+\]
+
+the proof establishes:
+
+\[
+\rho(x')\prec\rho(x)
+\]
+
+If every transition in the modeled computation strictly decreases a well-founded measure, no infinite execution consisting of those transitions can exist.
+
+For natural-number rankings:
+
+\[
+\rho:X\rightarrow\mathbb N
+\]
+
+the required condition is:
+
+\[
+\rho(x')<\rho(x)
+\]
+
+A ranking function must be valid over the entire verified domain, not merely over observed test executions.
+
+### 6.2 Well-foundedness obligations
+
+A ranking proof requires evidence for:
+
+1. The ranking function's domain.
+2. The function's well-definedness.
+3. Its range.
+4. The well-foundedness of the ordering relation.
+5. Its initialization or applicability conditions.
+6. Its decrease on every relevant transition.
+7. The absence of transitions that bypass the decrease obligation.
+
+The kernel or an independently trusted checker must validate the resulting proof evidence.
+
+### 6.3 Supported ranking structures
+
+L0 should support a range of ranking structures.
+
+**Natural-number rankings**
+
+\[
+\rho:X\rightarrow\mathbb N
+\]
+
+Useful for straightforward loops and recursive functions.
+
+**Lexicographic rankings**
+
+\[
+\rho(x)=(r_1(x),r_2(x),\ldots,r_k(x))
+\]
+
+with lexicographic ordering.
+
+Useful for nested loops and algorithms with multiple phases.
+
+**Multiset rankings**
+
+A multiset of measures decreases under a well-founded multiset extension of an ordering.
+
+Useful for recursive transformations that create multiple smaller subproblems.
+
+**Ordinal rankings**
+
+\[
+\rho:X\rightarrow Ord
+\]
+
+Useful for termination arguments requiring more expressive transfinite measures.
+
+Ordinal representations must be explicit and supported by a checked well-foundedness argument.
+
+**Size-change termination**
+
+Termination may be established by tracking how arguments decrease across recursive calls.
+
+The size-change graph, closure conditions, and validity of the argument relations must be checked.
+
+**Phase-based rankings**
+
+A program may move between finitely or structurally organized phases, each with its own ranking measure.
+
+The transition between phases must be proven not to permit infinite cycling.
+
+### 6.4 Conditional decrease
+
+Not every valid termination argument requires one measure to decrease on every individual transition.
+
+Some methods establish a more general well-founded progress relation over groups of transitions, phases, or recursive-call sequences.
+
+L0 may support these methods, but every method must provide a formal theorem that connects its obligations to the absence of infinite execution.
+
+The system must not accept a collection of heuristic decrease observations as a termination proof.
+
+### 6.5 Recursive termination
+
+For recursive functions, L0 must identify:
+
+- Recursive call sites.
+- Argument transformations.
+- Recursive call conditions.
+- Base cases.
+- Mutual recursion dependencies.
+- Any environmental or callback recursion.
+- The exact domain on which termination is claimed.
+
+For mutually recursive functions, the proof must cover the recursive call graph as a whole.
+
+A proof about one function cannot establish termination of a mutually recursive group without accounting for the others.
+
+### 6.6 Concurrent termination
+
+In concurrent systems, a thread's local ranking may be invalidated by other threads.
+
+L0 must therefore distinguish:
+
+- Local termination.
+- Per-thread termination.
+- Operation termination.
+- Global system termination.
+- Termination under a scheduler policy.
+
+A concurrent termination proof must account for shared-state interference, synchronization, cancellation, and environment transitions.
+
+The proof must show that interference cannot indefinitely prevent the required progress unless the contract explicitly permits it.
+
+---
+
+## 7. Progress and Liveness
+
+### 7.1 Liveness
+
+Liveness describes whether a required event or condition eventually occurs.
+
+Let \(p\) and \(q\) be predicates over execution configurations.
+
+A basic leads-to property is:
+
+\[
+p\leadsto q
+\]
+
+meaning that whenever \(p\) becomes true in an admissible execution, \(q\) eventually becomes true under the specified temporal interpretation.
+
+For example:
+
+\[
+RequestAccepted\leadsto ResponseProduced
+\]
+
+This does not require the entire service to terminate.
+
+### 7.2 Temporal operators
+
+L0 must support temporal properties over execution traces.
+
+The foundational temporal operators include:
+
+| Operator | Meaning |
+|---|---|
+| \(X p\) | \(p\) holds at the next position. |
+| \(F p\) | \(p\) eventually holds. |
+| \(G p\) | \(p\) always holds. |
+| \(p\ U\ q\) | \(p\) holds until \(q\) becomes true. |
+| \(p\ R\ q\) | \(q\) holds until and including the condition imposed by \(p\), with release semantics. |
+
+Additional temporal operators may be introduced through explicitly defined extensions.
+
+L0 must distinguish linear-time trace properties from branching-time properties that quantify over alternative executions.
+
+Temporal formulas must be interpreted under a declared execution and path-quantification model.
+
+### 7.3 Safety versus liveness
+
+A safety property says that something prohibited never happens.
+
+A liveness property says that something required eventually happens.
+
+Examples:
+
+**Safety:**
+
+\[
+G(\neg InvalidMemoryAccess)
+\]
+
+**Liveness:**
+
+\[
+G(RequestAccepted\Rightarrow F(ResponseProduced))
+\]
+
+These are not interchangeable.
+
+A system can preserve every safety invariant while remaining permanently stuck.
+
+Similarly, a system can continue making progress while violating safety.
+
+L0 must verify each property separately.
+
+### 7.4 Progress levels
+
+L0 must support different levels of progress guarantees.
+
+**Local progress**
+
+A particular operation or component advances according to its own transition rules.
+
+**Global progress**
+
+The overall system continues making meaningful progress.
+
+**Request progress**
+
+An accepted request eventually reaches a terminal response state.
+
+**Thread progress**
+
+A specified thread eventually executes or completes its pending operation.
+
+**Protocol progress**
+
+A protocol state eventually advances toward an allowed completion or recovery state.
+
+**Resource progress**
+
+A process eventually obtains or releases a required resource under stated conditions.
+
+Each guarantee must identify what counts as progress.
+
+A transition that repeatedly changes internal state without advancing any required objective may not count as useful progress.
+
+### 7.5 Useful progress and livelock
+
+Livelock occurs when execution continues but the required objective is never achieved.
+
+For example, two processes may repeatedly react to each other's state changes, continuously retrying without completing either operation.
+
+L0 must not equate:
+
+\[
+\text{Transitions continue}
+\]
+
+with:
+
+\[
+\text{Useful progress occurs}
+\]
+
+Progress predicates must be connected to the actual specification goal.
+
+A verifier should be able to demonstrate that a system:
+
+- Continues taking transitions.
+- Never reaches the required response state.
+- May repeat a cycle indefinitely.
+- Fails the declared liveness property.
+
+This is a distinct result from deadlock.
+
+---
+
+## 8. Concurrency Progress Guarantees
+
+L0 must recognize established progress guarantees used in concurrent algorithms.
+
+### 8.1 Deadlock freedom
+
+A system is deadlock-free when it cannot reach a prohibited nonterminal state in which the required system activity cannot proceed because of blocking dependencies.
+
+The model must identify:
+
+- Pending operations.
+- Lock ownership.
+- Resource dependencies.
+- Wait conditions.
+- External events that can unblock execution.
+- Terminal states that legitimately require no further progress.
+
+A lack of currently enabled internal transitions is not automatically a deadlock if an allowed environmental event can still resolve the wait.
+
+### 8.2 Starvation freedom
+
+Starvation freedom requires that an eligible operation not be indefinitely denied progress.
+
+For a request \(r\):
+
+\[
+RequestEligible(r)\leadsto RequestCompleted(r)
+\]
+
+under the declared scheduler, resource, and environment assumptions.
+
+Starvation freedom is stronger than global progress.
+
+A system can complete millions of operations while permanently neglecting one particular request.
+
+### 8.3 Lock freedom
+
+For concurrent operations, lock freedom means that when threads continue taking steps, the system as a whole guarantees that operations complete indefinitely often.
+
+It does not guarantee that every individual thread completes its own operation.
+
+Therefore:
+
+\[
+LockFree\not\Rightarrow WaitFree
+\]
+
+### 8.4 Wait freedom
+
+Wait freedom guarantees that every operation completes after a finite number of its own execution steps, independently of the progress or interference of other threads.
+
+Where a finite uniform step bound is claimed, that bound must be supplied and checked separately.
+
+L0 must distinguish:
+
+- Eventual wait freedom.
+- Uniformly bounded wait freedom.
+- Input-dependent step bounds.
+- Resource-dependent step bounds.
+
+### 8.5 Obstruction freedom
+
+Obstruction freedom guarantees that an operation completes when it eventually executes in isolation for sufficiently many steps.
+
+It does not guarantee that the scheduler will provide that isolation.
+
+The necessary isolation condition must be an explicit assumption or an independently verified scheduler guarantee.
+
+### 8.6 Blocking and indefinite waiting
+
+Blocking is not automatically a defect.
+
+A process may correctly wait for:
+
+- A lock.
+- A network response.
+- A user action.
+- An external device.
+- A resource becoming available.
+- A protocol partner.
+
+However, the specification must determine whether indefinite waiting is acceptable.
+
+A blocking operation with a timeout, cancellation mechanism, or recovery path must have those paths represented in its execution model.
+
+---
+
+## 9. Fairness Semantics
+
+Fairness is one of the most dangerous assumptions in liveness verification because an unjustified fairness assumption can make an incorrect system appear correct.
+
+L0 must treat fairness as a formal execution constraint, not as a vague assertion that the scheduler is reasonable.
+
+### 9.1 Enabled actions
+
+Let \(a\) be an action.
+
+Define:
+
+\[
+Enabled(a,x)
+\]
+
+to indicate that action \(a\) is enabled in configuration \(x\).
+
+An action may be enabled only under specific conditions, including:
+
+- Its thread is runnable.
+- Its lock is available.
+- Its required input is present.
+- Its guard evaluates to true.
+- Its environmental prerequisites are satisfied.
+
+The exact enabledness relation is part of the semantic model.
+
+### 9.2 Weak fairness
+
+Weak fairness, also called justice, requires that an action that remains continuously enabled cannot be ignored forever.
+
+For an infinite execution, a simplified action-based definition is:
+
+\[
+FG\ Enabled(a)\Rightarrow GF\ Taken(a)
+\]
+
+where:
+
+- \(FG\) means eventually always.
+- \(GF\) means infinitely often.
+
+The precise formulation must match whether the fairness constraint applies to actions, transitions, processes, or scheduler decisions.
+
+A process-level fairness assumption does not automatically imply fairness of every action within that process.
+
+### 9.3 Strong fairness
+
+Strong fairness, also called compassion, requires that an action enabled infinitely often cannot be ignored forever.
+
+\[
+GF\ Enabled(a)\Rightarrow GF\ Taken(a)
+\]
+
+Strong fairness is stronger than weak fairness.
+
+It may be necessary when an action repeatedly becomes enabled and disabled but never remains enabled continuously.
+
+It must not be introduced automatically.
+
+### 9.4 Bounded fairness
+
+Some systems require quantitative scheduling guarantees.
+
+A bounded fairness condition may state that an eligible action is selected within at most \(k\) scheduling opportunities.
+
+A time-based version may state:
+
+\[
+Eligible(a,t)\Rightarrow
+Taken(a,t+\Delta)
+\]
+
+for a declared maximum delay \(\Delta\), subject to explicit assumptions.
+
+L0 must distinguish scheduling-step bounds from physical-time bounds.
+
+A step bound does not establish a wall-clock deadline without a validated timing model.
+
+### 9.5 Fairness profiles
+
+A fairness profile must include:
+
+```text
+FairnessProfile:
+    Identity
+    SemanticModel
+    FairnessKind
+    FairActions
+    EnablednessDefinition
+    SchedulerAssumptions
+    EnvironmentalAssumptions
+    Exemptions
+    QuantitativeBounds
+    Evidence
+```
+
+Possible fairness kinds include:
+
+```text
+FairnessKind =
+    Unrestricted
+  | WeakFairness
+  | StrongFairness
+  | BoundedFairness
+  | ProbabilisticFairness
+  | CustomVerifiedConstraint
+```
+
+Custom fairness constraints require an explicit formal definition.
+
+### 9.6 Fairness and target correspondence
+
+Fairness assumptions must be justified against the real target.
+
+A mathematical scheduler model may guarantee weak fairness while an actual runtime scheduler does not.
+
+A proof using fairness is only transferable to the real system when the model-to-target correspondence justifies that scheduler guarantee.
+
+This obligation is especially important for:
+
+- Operating systems.
+- Real-time systems.
+- Distributed systems.
+- Multithreaded runtimes.
+- Hardware arbitration.
+- Resource schedulers.
+
+### 9.7 Fairness is not automatic completion
+
+Even a fair system may fail to complete an operation.
+
+For example:
+
+- A lock may never be released.
+- A required message may never arrive.
+- An external resource may remain unavailable.
+- An operation may repeatedly execute without reaching its completion state.
+- The environment may violate the assumptions required for completion.
+
+The proof must establish the link between fairness and the requested liveness property.
+
+Fairness alone is not a termination proof.
+
+---
+
+## 10. Environmental and Scheduler Assumptions
+
+L0 must model the environment as part of the verification problem whenever external behavior affects progress.
+
+Examples include:
+
+- Network message delivery.
+- Remote service availability.
+- Hardware interrupt delivery.
+- Scheduler dispatch.
+- External device completion.
+- User interaction.
+- Distributed consensus participants.
+- Resource availability.
+
+An operation that waits for an external response cannot generally be proven to complete without an assumption about that external response or an alternative timeout/recovery path.
+
+Environmental assumptions must be represented as formal predicates or temporal constraints.
+
+The system must distinguish:
+
+1. Assumptions guaranteed by the target.
+2. Assumptions established by another verified component.
+3. Assumptions supplied by the user.
+4. Assumptions that remain unverified.
+5. Assumptions violated during execution.
+
+L0 must report a conditional liveness result when an environmental condition has not been established.
+
+---
+
+## 11. Bounded Progress and Real-Time Guarantees
+
+Eventual progress does not imply bounded progress.
+
+A system might eventually respond after an extremely long delay while still satisfying an unbounded liveness property.
+
+For systems with deadlines, L0 must support quantitative guarantees.
+
+### 11.1 Bounded steps
+
+For an operation \(o\):
+
+\[
+Steps(o)\leq k
+\]
+
+where \(k\) is a declared maximum number of execution steps.
+
+### 11.2 Bounded time
+
+For a request accepted at time \(t\):
+
+\[
+ResponseTime(o)-t\leq\Delta
+\]
+
+The timing semantics must specify:
+
+- Clock source.
+- Resolution.
+- Clock drift assumptions.
+- Scheduling delay.
+- Execution-time bounds.
+- Communication delay.
+- Interrupt and preemption behavior.
+- Whether deadlines are strict or inclusive.
+
+### 11.3 Resource-bounded progress
+
+Progress may also be restricted by a resource vector.
+
+Using FOUNDATION-006:
+
+\[
+\mathcal R(n)=(T,S,W,D,C,P)
+\]
+
+where:
+
+- \(T\): time.
+- \(S\): space.
+- \(W\): total work.
+- \(D\): dependency depth.
+- \(C\): communication.
+- \(P\): processing resources.
+
+A bounded completion claim must specify which dimensions are bounded.
+
+For example:
+
+\[
+T(o)\leq T_{\max}
+\]
+
+does not automatically imply:
+
+\[
+W(o)\leq W_{\max}
+\]
+
+or:
+
+\[
+S(o)\leq S_{\max}
+\]
+
+Resource-exhaustion behavior must also be modeled. A proof that assumes unlimited resources cannot certify completion under a finite resource budget.
+
+### 11.4 Time divergence and Zeno behavior
+
+Timed execution models may permit infinitely many transitions within finite physical time.
+
+Such behavior is called Zeno behavior.
+
+For real-time verification, L0 must distinguish:
+
+- An infinite execution with unbounded elapsed time.
+- An infinite execution within bounded elapsed time.
+- A finite execution that consumes excessive time.
+- An execution that becomes blocked.
+- An execution that terminates normally.
+
+A real-time liveness proof may require a time-divergence condition:
+
+\[
+\lim_{i\rightarrow\infty}t_i=\infty
+\]
+
+The required condition depends on the target's time model and the property being verified.
+
+---
+
+## 12. Probabilistic Termination and Progress
+
+For probabilistic execution models, L0 must distinguish probabilistic guarantees from universal guarantees.
+
+Let:
+
+\[
+Pr_x(Terminate)
+\]
+
+denote the probability of an accepted terminating outcome from initial configuration \(x\).
+
+Required classifications include:
+
+**Positive-probability termination**
+
+\[
+Pr_x(Terminate)>0
+\]
+
+This proves only that termination is possible with nonzero probability.
+
+**Almost-sure termination**
+
+\[
+Pr_x(Terminate)=1
+\]
+
+This permits measure-zero nonterminating executions and is not identical to must-termination.
+
+**Expected termination time**
+
+\[
+\mathbb E_x[T]
+\]
+
+This measures expected completion time.
+
+Almost-sure termination does not necessarily imply finite expected termination time.
+
+**Bounded probability of failure**
+
+\[
+Pr_x(Failure)\leq\epsilon
+\]
+
+This is a probabilistic safety or reliability guarantee, not a deterministic guarantee.
+
+Every probabilistic claim must specify:
+
+- The probability space.
+- The transition probabilities.
+- Independence assumptions, if any.
+- Scheduler behavior.
+- Environmental distributions.
+- The initial-state distribution.
+- The confidence and approximation method.
+- Whether the result is exact, symbolic, or numerically bounded.
+
+Approximate probabilities must include sound error bounds.
+
+L0 must never silently convert a probabilistic result into a universal guarantee.
+
+---
+
+## 13. Liveness Verification Techniques
+
+L0 may use several verification techniques.
+
+The discovery engine is not automatically trusted. Its results must produce checkable evidence as defined in FOUNDATION-019.
+
+### 13.1 Well-founded ranking proofs
+
+Use ranking functions to show that infinite execution is impossible.
+
+Suitable for loops, recursive functions, and selected transition systems.
+
+### 13.2 Temporal logic model checking
+
+Check temporal properties over finite-state or appropriately abstracted transition systems.
+
+Useful for:
+
+- Eventual response.
+- Protocol progress.
+- Deadlock freedom.
+- Fair scheduling.
+- Starvation.
+- Liveness cycles.
+
+### 13.3 Büchi and Streett acceptance
+
+L0 should support automata-based liveness verification.
+
+Büchi acceptance can represent executions that visit designated accepting states infinitely often.
+
+Streett acceptance can represent recurring obligations relating to enabling conditions and required responses.
+
+These formalisms are particularly useful for fairness constraints and recurring temporal requirements.
+
+The acceptance conditions and their relationship to the original temporal specification must be preserved and checked.
+
+### 13.4 Strongly connected component analysis
+
+For finite-state models, strongly connected component analysis can help detect cycles that may permit indefinite execution.
+
+A cycle is not automatically a liveness violation.
+
+The verifier must establish:
+
+- The relevant state or event condition.
+- Reachability from an allowed initial state.
+- The existence of an infinite continuation.
+- Whether the cycle satisfies the fairness constraints.
+- Whether the required response or progress event remains absent.
+
+### 13.5 Bounded model checking
+
+Bounded model checking can find finite counterexample prefixes and bounded witnesses.
+
+However:
+
+- A found finite trace can demonstrate certain violations.
+- Failure to find a violation within a bound does not establish unbounded liveness.
+- A bounded termination result is not automatically a general termination proof.
+
+L0 must report the exploration bound.
+
+### 13.6 Abstraction and refinement
+
+Infinite-state systems may require abstraction.
+
+The abstraction must preserve the relevant temporal property or provide a justified approximation direction.
+
+Spurious counterexamples must be identified and refined or reported as unresolved.
+
+A finite abstract model must not be treated as an exact model of an infinite-state target without an established correspondence.
+
+### 13.7 Compositional liveness
+
+Liveness may be proven compositionally when component contracts provide adequate assumptions and guarantees.
+
+The composition must account for:
+
+- Synchronization.
+- Message delivery.
+- Shared resources.
+- Scheduler fairness.
+- Environmental assumptions.
+- Progress dependencies.
+- Circular waiting.
+
+A component's eventual progress guarantee cannot be composed into a system guarantee if the system can prevent the conditions required for that component to advance.
+
+---
+
+## 14. Nontermination Analysis
+
+L0 must treat nontermination as a first-class verification result.
+
+Possible findings include:
+
+1. A concrete infinite execution exists.
+2. A reachable finite-state cycle proves an infinite execution.
+3. A fair infinite execution violates a liveness requirement.
+4. A ranking argument proves termination is impossible to violate.
+5. The analysis could not determine whether termination holds.
+
+For finite-state systems, an infinite path can be represented by a finite prefix followed by a repeating cycle:
+
+\[
+\pi=u\cdot v^\omega
+\]
+
+where \(u\) is a finite prefix and \(v\) is a nonempty cycle.
+
+A certificate must establish that:
+
+- The prefix is valid.
+- The cycle is reachable.
+- Every transition in the cycle is legal.
+- The cycle can repeat indefinitely.
+- Any required fairness constraints are satisfied.
+
+For infinite-state systems, a finite symbolic cycle description is only valid when accompanied by a proof that the represented transitions can repeat indefinitely.
+
+A long-running execution is not, by itself, proof of nontermination.
+
+Likewise, failure to discover a ranking function is not proof that a program does not terminate.
+
+---
+
+## 15. Counterexamples and Progress Diagnostics
+
+L0 must produce structured counterexamples for failed temporal properties.
+
+A liveness counterexample should include:
+
+```text
+LivenessCounterexample:
+    TargetIdentity
+    SemanticModel
+    Property
+    InitialConfiguration
+    FinitePrefix
+    InfiniteContinuation
+    TransitionEvidence
+    MissingProgressEvent
+    FairnessProfile
+    EnvironmentTrace
+    ResourceTrace
+    AssumptionStatus
+```
+
+For an individual request, the counterexample should identify:
+
+- When the request became eligible.
+- When it was accepted.
+- Which transitions occurred afterward.
+- Which processes continued making progress.
+- Which operation remained blocked or ignored.
+- Whether the operation remained enabled.
+- Whether fairness assumptions were satisfied.
+- Whether the required response was ever produced.
+
+### 15.1 Deadlock counterexample
+
+A deadlock counterexample should expose the blocking dependency structure.
+
+For example:
+
+\[
+T_1\ waits\ for\ R_2
+\]
+
+\[
+T_2\ waits\ for\ R_1
+\]
+
+with both resources held in a state that prevents either thread from proceeding.
+
+### 15.2 Starvation counterexample
+
+A starvation counterexample should show that one request remains pending while other operations continue to complete.
+
+The trace must demonstrate that the allegedly starved request is eligible under the declared model.
+
+### 15.3 Livelock counterexample
+
+A livelock counterexample should identify an infinite execution in which transitions continue but the required goal is never achieved.
+
+### 15.4 Fairness violations
+
+When fairness is part of the specification, L0 must distinguish:
+
+- A counterexample that violates fairness.
+- A counterexample that satisfies fairness but violates liveness.
+- A counterexample that exists only when fairness assumptions are removed.
+
+This prevents incorrect conclusions based on inadmissible traces.
+
+---
+
+## 16. Proof Certificates
+
+Termination and liveness conclusions must use the certificate infrastructure defined in FOUNDATION-019.
+
+The certificate must bind the conclusion to:
+
+- Target identity.
+- Semantic model and version.
+- Property identity.
+- Input domain.
+- Environmental assumptions.
+- Scheduler assumptions.
+- Fairness profile.
+- Temporal interpretation.
+- Resource model.
+- Proof method.
+- Evidence payload.
+- Dependencies.
+- Checker version.
+
+### 16.1 Termination certificate
+
+A termination certificate may include:
+
+```text
+TerminationCertificate:
+    Claim
+    Domain
+    InitialStateConditions
+    RankingFunction
+    RankingRange
+    WellFoundedRelation
+    InitializationProof
+    DecreaseProof
+    TransitionCoverage
+    Assumptions
+    ResourceConditions
+```
+
+A checker must independently validate the ranking argument and its applicability.
+
+### 16.2 Liveness certificate
+
+A liveness certificate may include:
+
+```text
+LivenessCertificate:
+    Property
+    TemporalSemantics
+    ModelIdentity
+    FairnessProfile
+    EnvironmentAssumptions
+    InductiveEvidence
+    ProgressMeasure
+    AcceptanceConditions
+    CompositionEvidence
+```
+
+The exact evidence depends on the verification technique.
+
+### 16.3 Counterexample certificate
+
+A counterexample certificate must establish that the supplied execution or symbolic execution actually violates the specified temporal property.
+
+For finite-state liveness violations, the checker must validate the prefix, repeatable cycle, and fairness conditions where applicable.
+
+### 16.4 Bounded verification certificate
+
+A bounded result must include:
+
+```text
+BoundedVerificationCertificate:
+    ExploredBound
+    BoundKind
+    InitialStateCoverage
+    TransitionCoverage
+    ResourceLimits
+    Result
+    RemainingScope
+```
+
+The certificate must identify exactly what was explored and what remains unproven.
+
+A bounded result cannot certify an unbounded property unless an additional theorem establishes the transfer.
+
+---
+
+## 17. Result Classification
+
+L0 must not return a single Boolean for all termination and liveness questions.
+
+At minimum, the following statuses are required.
+
+| Status | Meaning |
+|---|---|
+| `ProvenTerminates` | Accepted termination is proven for the declared scope. |
+| `ProvenMustTerminate` | Every admissible maximal execution terminates acceptably. |
+| `ProvenMayTerminate` | At least one admissible terminating execution is established. |
+| `ProvenNonterminating` | An infinite execution is established. |
+| `ProvenFairNontermination` | A fair infinite execution violates the required termination property. |
+| `ProvenLiveness` | The declared temporal property is proven. |
+| `ProvenDeadlockFree` | No prohibited deadlock is reachable within the verified scope. |
+| `ProvenStarvationFree` | The declared per-operation starvation guarantee is proven. |
+| `ProvenLockFree` | The specified lock-free progress guarantee is proven. |
+| `ProvenWaitFree` | The specified wait-free progress guarantee is proven. |
+| `ProvenBoundedProgress` | The declared progress bound is proven. |
+| `ProvenAlmostSureTermination` | Termination occurs with probability one under the declared probabilistic model. |
+| `ConditionalProof` | The property is proven under explicit assumptions that remain conditional. |
+| `CounterexampleFound` | A valid violation witness has been found. |
+| `BoundExceeded` | Analysis reached its declared bound without resolving the unbounded property. |
+| `ResourceExhausted` | Verification could not complete within available resources. |
+| `Unknown` | The property could neither be proven nor disproven. |
+| `Unsupported` | The required semantic model or proof method is unavailable. |
+| `InvalidModel` | The execution model or its assumptions are inconsistent or invalid for the requested claim. |
+
+These statuses are not mutually interchangeable.
+
+For example, `ProvenMayTerminate` must never be presented as `ProvenMustTerminate`.
+
+`ConditionalProof` must not be presented as an unconditional certification.
+
+---
+
+## 18. Failure and Incompleteness Handling
+
+The verifier must recognize that termination and liveness are not generally decidable for arbitrary programs.
+
+L0 must not imply that every program can be automatically classified as terminating or nonterminating.
+
+Common unresolved cases include:
+
+- General unrestricted recursion.
+- Arbitrary loop conditions.
+- Infinite-state transition systems.
+- Unbounded queues and data structures.
+- Dynamic resource acquisition.
+- Complex environment interactions.
+- Arbitrary distributed execution.
+- Unrestricted higher-order behavior.
+
+The verifier must return `Unknown` or a more specific incomplete status when evidence is insufficient.
+
+The following are prohibited:
+
+1. Treating successful test runs as proof of termination.
+2. Treating a recursion-depth limit as a termination argument.
+3. Treating bounded exploration as unbounded completeness.
+4. Treating the absence of a discovered infinite loop as proof of termination.
+5. Treating the absence of a discovered deadlock as proof of deadlock freedom.
+6. Treating an informal scheduler assumption as verified fairness.
+7. Treating a probabilistic guarantee as a universal guarantee.
+8. Treating model-level progress as target-level progress without correspondence evidence.
+
+---
+
+## 19. Integration with the L0 Verification Architecture
+
+### 19.1 FOUNDATION-017 integration
+
+FOUNDATION-017 supplies state-space exploration, temporal reasoning, reachability, and counterexample discovery.
+
+FOUNDATION-028 supplies the precise termination, progress, liveness, and fairness properties that those techniques must establish.
+
+### 19.2 FOUNDATION-024 integration
+
+FOUNDATION-024 supplies the execution semantics.
+
+FOUNDATION-028 defines the temporal properties over those executions.
+
+No termination or liveness conclusion is valid without a clearly identified execution model.
+
+### 19.3 FOUNDATION-027 integration
+
+FOUNDATION-027 supplies invariants, contracts, and compositional reasoning.
+
+FOUNDATION-028 extends contracts with temporal requirements and termination classifications.
+
+Component contracts must distinguish local termination from system-wide liveness.
+
+### 19.4 FOUNDATION-021 integration
+
+FOUNDATION-021 governs model adequacy and target correspondence.
+
+A verified liveness result transfers to a target only when the correspondence preserves the relevant temporal behavior and assumptions.
+
+For example, a model that assumes instantaneous message delivery cannot establish a real-time network response guarantee without an adequate network model.
+
+### 19.5 FOUNDATION-019 and FOUNDATION-020 integration
+
+FOUNDATION-019 defines certificate validation.
+
+FOUNDATION-020 defines the trusted kernel architecture.
+
+Ranking proofs, temporal certificates, and counterexample validation must be independently checkable.
+
+Search, model exploration, heuristic ranking discovery, and automatic invariant generation remain untrusted unless separately justified.
+
+---
+
+## 20. Resource Accounting
+
+Termination and liveness verification can themselves be computationally expensive.
+
+L0 must account for:
+
+- State-space exploration.
+- Temporal formula translation.
+- Automata construction.
+- Fairness checking.
+- Strongly connected component analysis.
+- Ranking function discovery.
+- Ranking proof verification.
+- Abstraction refinement.
+- Counterexample construction.
+- Probabilistic analysis.
+- Certificate generation.
+- Certificate checking.
+
+Search cost and proof-checking cost must be recorded separately.
+
+A verifier that exhausts its budget must report the resource exhaustion rather than silently weakening its claim.
+
+The verification report must disclose:
+
+- Exploration bounds.
+- State counts.
+- Transition counts.
+- Memory usage.
+- Search strategy.
+- Fairness constraints.
+- Abstractions used.
+- Proof method.
+- Certificate validation result.
+
+These measurements must not be confused with a proof of the target program's resource bounds.
+
+---
+
+## 21. Required Verification Workflow
+
+A termination or liveness request should follow this process:
+
+1. Identify the target, revision, and semantic model.
+2. Identify the relevant initial states and input domain.
+3. Identify acceptable terminal outcomes.
+4. Determine whether the requested guarantee concerns the whole program, an operation, a thread, or a system.
+5. Specify termination, progress, or liveness requirements.
+6. Declare environment and scheduler assumptions.
+7. Define fairness constraints, if any.
+8. Select the relevant semantic and temporal logic.
+9. Generate proof obligations.
+10. Perform discovery and analysis.
+11. Construct a proof certificate or counterexample.
+12. Independently check the evidence.
+13. Validate model-to-target correspondence.
+14. Report the result, assumptions, scope, limitations, and resource usage.
+
+This workflow may be incremental.
+
+A result from one level of the verification graph must not automatically certify another level.
+
+---
+
+## 22. `collect` Integration
+
+The `collect` facility must support discovery of termination and liveness evidence.
+
+Example conceptual requests:
+
+```text
+collect termination_proofs
+    for every public function
+    in module M
+```
+
+```text
+collect liveness_violations
+    where accepted_request never receives response
+    in service S
+```
+
+```text
+collect fairness_dependencies
+    for all shared-resource operations
+    in subsystem X
+```
+
+```text
+collect nonterminating_paths
+    where useful_progress is absent
+    in protocol P
+```
+
+A collection result must identify:
+
+- The searched target and revision.
+- The exact predicate being collected.
+- The discovered items.
+- The analysis method.
+- The search and verification budgets.
+- The completeness status.
+- The unexamined or unresolved scope.
+- The independently validated evidence.
+
+An empty collection does not imply that no matching behavior exists unless search completeness has been established for the declared scope.
+
+---
+
+## 23. Security and Reliability Implications
+
+Termination and progress verification must support security and reliability analysis.
+
+Relevant cases include:
+
+- Denial of service through nonterminating requests.
+- Algorithmic complexity attacks.
+- Lock starvation.
+- Resource exhaustion.
+- Deadlock-based service denial.
+- Infinite retry loops.
+- Protocol participants withholding required messages.
+- Scheduler manipulation.
+- Unbounded queue growth.
+- Cancellation and timeout failures.
+- Liveness failures in authentication and authorization workflows.
+
+A security property may require both safety and liveness.
+
+For example:
+
+\[
+G(Unauthorized\Rightarrow \neg AccessGranted)
+\]
+
+and:
+
+\[
+G(ValidRequest\Rightarrow F(Response))
+\]
+
+The first prevents unauthorized access. The second ensures that valid requests are not indefinitely ignored.
+
+Neither property substitutes for the other.
+
+---
+
+## 24. Formal Design Invariants
+
+The following invariants govern this specification.
+
+**028-I1: Explicit Temporal Semantics**
+
+Every termination or liveness claim must identify its execution model and temporal interpretation.
+
+**028-I2: Termination Classification**
+
+May-termination, must-termination, fair termination, and probabilistic termination must remain distinct.
+
+**028-I3: No Implicit Fairness**
+
+Fairness assumptions must be explicit, formal, and justified against the target when certification requires target-level guarantees.
+
+**028-I4: Correct Progress Granularity**
+
+A system-wide progress guarantee must not be interpreted as a per-operation or per-thread guarantee.
+
+**028-I5: No False Termination Proofs**
+
+A bounded search, test run, timeout, or missing counterexample cannot independently prove unbounded termination.
+
+**028-I6: Well-Foundedness**
+
+Ranking-based termination proofs must establish a valid well-founded measure and prove the necessary decrease conditions.
+
+**028-I7: Liveness Counterexample Validity**
+
+A liveness counterexample must establish an admissible infinite behavior violating the specified temporal requirement.
+
+**028-I8: Environment Accountability**
+
+Unverified environmental assumptions must remain conditional and visible in the result.
+
+**028-I9: Probabilistic Separation**
+
+Almost-sure and expected termination must remain distinct from universal termination.
+
+**028-I10: Target-Level Justification**
+
+Model-level termination and progress claims transfer to a target only through adequate semantic correspondence.
+
+**028-I11: Resource Transparency**
+
+Every incomplete analysis must expose its resource limits and unresolved scope.
+
+**028-I12: Independent Evidence Checking**
+
+A certified result requires independently validated proof evidence or a validated counterexample.
+
+---
+
+## 25. Required Research and Implementation Milestones
+
+The specification defines requirements, not an implementation claim.
+
+Recommended milestones:
+
+**Milestone 1: Temporal property representation**
+
+Define the core temporal property language, trace semantics, and quantification over execution paths.
+
+**Milestone 2: Basic termination checking**
+
+Implement well-founded ranking certificates for simple loops, structural recursion, and finite-state systems.
+
+**Milestone 3: Liveness model checking**
+
+Implement finite-state temporal checking, cycle detection, and liveness counterexample generation.
+
+**Milestone 4: Fairness reasoning**
+
+Implement weak fairness and strong fairness profiles, with independent validation of fair-cycle evidence.
+
+**Milestone 5: Concurrency progress properties**
+
+Support deadlock freedom, starvation freedom, lock freedom, wait freedom, and obstruction freedom under explicit operational definitions.
+
+**Milestone 6: Bounded and real-time progress**
+
+Add step bounds, resource bounds, deadline models, and time-divergence obligations.
+
+**Milestone 7: Probabilistic progress**
+
+Introduce probabilistic termination and bounded probability-of-failure reasoning.
+
+**Milestone 8: Compositional liveness**
+
+Integrate component-level temporal contracts with FOUNDATION-022's verification graph and FOUNDATION-027's compositional correctness system.
+
+---
+
+## 26. Final Governing Principle
+
+L0 must not treat execution as a binary choice between finishing and failing.
+
+Correct systems may terminate, continue indefinitely, wait for external events, or alternate between active and waiting states. The relevant question is whether their behavior satisfies the declared temporal requirements under the actual assumptions and execution semantics.
+
+Therefore:
+
+\[
+\boxed{
+\text{Verified Progress}
+=
+\text{Temporal Guarantee}
++
+\text{Explicit Assumptions}
++
+\text{Adequate Execution Model}
++
+\text{Checked Evidence}
+}
+\]
+
+For termination, L0 must establish that acceptable completion occurs under the specified execution conditions.
+
+For liveness, L0 must establish that required events eventually occur.
+
+For fairness, L0 must establish that execution restrictions are valid and that they genuinely support the claimed guarantee.
+
+For bounded progress, L0 must establish the relevant quantitative limit.
+
+**No system may be certified as terminating, live, fair, or progressing merely because execution appears to continue or because a search failed to find a violation.**
+
+A certified conclusion requires a precise property, a justified model, explicit assumptions, and independently checked evidence.
+
+
+
+# L0-FOUNDATION-029: Concurrency Semantics, Memory Models, and Race Verification
+
+**Status:** Research Specification  
+**Category:** Formal Verification / Concurrency / Memory Semantics  
+**Version:** 1.0
+
+**Dependencies:**
+- L0-FOUNDATION-006: Computational and Complexity Space
+- L0-FOUNDATION-010: Memory Architecture and Safety
+- L0-FOUNDATION-017: Formal Reasoning, State-Space Exploration, and Counterexample Discovery
+- L0-FOUNDATION-019: Proof Certificates, Proof Checking, and Independent Verification
+- L0-FOUNDATION-020: Proof Kernel Architecture, TCB, and Kernel Soundness
+- L0-FOUNDATION-021: Semantic Model Architecture and Target Correspondence
+- L0-FOUNDATION-024: Program Semantics, Operational Semantics, and Formal Execution Models
+- L0-FOUNDATION-026: Program State, Memory Semantics, Ownership, and Dataflow Verification
+- L0-FOUNDATION-027: Program Invariants, Contracts, and Compositional Correctness
+- L0-FOUNDATION-028: Termination, Progress, Liveness, and Fairness Verification
+
+---
+
+## 1. Purpose
+
+This specification defines how L0 models, analyzes, and verifies concurrent systems.
+
+Its objectives are to establish formal methods for:
+
+1. Modeling concurrent threads, processes, and execution agents.
+2. Representing interleaved execution and concurrent events.
+3. Defining synchronization and ordering relationships.
+4. Modeling shared-memory consistency.
+5. Verifying atomic and non-atomic operations.
+6. Detecting and proving data races.
+7. Verifying synchronization primitives.
+8. Identifying concurrency-related memory safety violations.
+9. Verifying concurrent algorithms and their correctness guarantees.
+10. Establishing whether concurrent behavior conforms to the target language and hardware memory model.
+
+The central difficulty is that a concurrent program does not have one simple execution sequence.
+
+Multiple execution agents may operate independently, communicate through shared memory, synchronize through explicit operations, and observe memory updates in different orders.
+
+A correct verification engine must account for all behaviors permitted by the selected concurrency semantics.
+
+L0 must therefore distinguish:
+
+- Source-level execution order.
+- Thread-local execution order.
+- Synchronization order.
+- Memory visibility order.
+- Hardware execution order.
+- Observable execution order.
+
+These orders are related but are not necessarily identical.
+
+**Governing principle:**
+
+> A concurrent program is correct only when every behavior permitted by its declared execution and memory models satisfies its required properties.
+
+---
+
+## 2. Concurrency Model
+
+### 2.1 Execution agents
+
+L0 represents independently executing entities as execution agents.
+
+An agent may be:
+
+- An operating-system thread.
+- A lightweight thread.
+- A process.
+- A coroutine.
+- A task.
+- A hardware execution context.
+- A distributed participant.
+- A modeled autonomous component.
+
+Define a concurrent system:
+
+\[
+\mathcal C=(A,X,I,\rightarrow,\mathcal M,E,R,V)
+\]
+
+where:
+
+- \(A\) is the set of execution agents.
+- \(X\) is the set of global configurations.
+- \(I\) is the set of initial configurations.
+- \(\rightarrow\) is the global transition relation.
+- \(\mathcal M\) is the memory model.
+- \(E\) represents environmental behavior.
+- \(R\) represents resource accounting.
+- \(V\) identifies the semantic model and version.
+
+Each agent has local execution state:
+
+\[
+LocalState(a)
+\]
+
+The global state combines all agent-local states with shared memory, synchronization state, and environmental state.
+
+\[
+X =
+\left(
+\prod_{a\in A}LocalState(a),
+SharedMemory,
+SyncState,
+Environment,
+Resources
+\right)
+\]
+
+This representation must not imply that all components are physically updated simultaneously.
+
+It is a mathematical representation of the complete modeled configuration.
+
+### 2.2 Local execution
+
+Each agent has its own sequence of events:
+
+\[
+E_a=e_{a,0},e_{a,1},e_{a,2},\ldots
+\]
+
+Within an agent, events are constrained by its local execution semantics.
+
+However, events from different agents may be interleaved or partially ordered.
+
+### 2.3 Global execution
+
+A global execution is a sequence of transitions:
+
+\[
+x_0\rightarrow x_1\rightarrow x_2\rightarrow\cdots
+\]
+
+Each transition may correspond to:
+
+- One local instruction.
+- A memory access.
+- An atomic operation.
+- A synchronization operation.
+- A thread creation or termination.
+- An environmental event.
+
+The model must specify whether transitions are indivisible at the selected abstraction level.
+
+L0 must not assume that a source-language statement corresponds to one atomic machine operation.
+
+### 2.4 Nondeterministic interleavings
+
+For a system with multiple agents, the execution engine must account for all legal interleavings under the selected memory model.
+
+For example:
+
+```text
+Thread A:       Thread B:
+x = 1           y = 1
+r1 = y          r2 = x
+```
+
+Different execution orders may produce different observations.
+
+The result cannot be inferred from source-code ordering alone.
+
+The concurrency model must determine which outcomes are permitted.
+
+---
+
+## 3. Event Representation
+
+Every concurrency-relevant event must have an explicit representation.
+
+Define:
+
+\[
+e=(id,agent,kind,location,value,order,context)
+\]
+
+where:
+
+- `id` identifies the event.
+- `agent` identifies its execution agent.
+- `kind` identifies the event type.
+- `location` identifies the relevant memory or synchronization location.
+- `value` identifies the accessed or produced value where applicable.
+- `order` identifies ordering metadata.
+- `context` identifies relevant execution context.
+
+Required event kinds include:
+
+```text
+EventKind =
+    Read
+  | Write
+  | AtomicRead
+  | AtomicWrite
+  | AtomicReadModifyWrite
+  | Fence
+  | LockAcquire
+  | LockRelease
+  | Wait
+  | Notify
+  | ThreadCreate
+  | ThreadJoin
+  | ThreadStart
+  | ThreadTerminate
+  | MemoryAllocate
+  | MemoryFree
+  | MemoryInitialize
+  | MemoryDestroy
+  | Synchronization
+  | ExternalEvent
+```
+
+An event may carry additional metadata such as:
+
+- Memory address.
+- Object identity and generation.
+- Access width.
+- Alignment.
+- Atomicity.
+- Memory ordering.
+- Capability permissions.
+- Ownership state.
+- Read-from source.
+- Synchronization object identity.
+- Resource cost.
+
+Events must be tied to the target revision and semantic model.
+
+---
+
+## 4. Event Ordering Relations
+
+Concurrency verification depends on multiple ordering relations.
+
+L0 must represent these relations independently rather than collapsing them into a single global order.
+
+### 4.1 Program order
+
+Program order describes the ordering of relevant operations within one execution agent.
+
+\[
+po\subseteq E\times E
+\]
+
+If:
+
+\[
+e_1\ po\ e_2
+\]
+
+then \(e_1\) precedes \(e_2\) according to the selected language execution semantics.
+
+Program order does not necessarily mean that every hardware operation becomes globally visible in that order.
+
+Compiler transformations and hardware reordering must be accounted for by the memory model.
+
+### 4.2 Synchronizes-with
+
+A synchronizes-with relation connects synchronization operations that establish an ordering between agents.
+
+\[
+sw\subseteq E\times E
+\]
+
+For example, a release operation may synchronize with an acquire operation that observes the relevant release sequence, depending on the language's memory model.
+
+The exact conditions must be defined by the selected semantic profile.
+
+### 4.3 Happens-before
+
+Happens-before is a transitive ordering relation constructed from the relevant local and synchronization relations.
+
+A common formulation is:
+
+\[
+hb=(po\cup sw)^+
+\]
+
+where \(+\) denotes transitive closure.
+
+The exact relation depends on the language and memory model.
+
+Happens-before is central to many source-language concurrency rules, including data-race definitions.
+
+However, it must not be treated as a universal hardware execution order.
+
+### 4.4 Read-from
+
+Every read that obtains a value from a write must identify the write from which that value originates.
+
+\[
+rf\subseteq Writes\times Reads
+\]
+
+A read-from relation must satisfy the selected memory model's requirements.
+
+L0 must account for:
+
+- Reads of initial values.
+- Reads of ordinary writes.
+- Reads of atomic writes.
+- Reads of values produced by read-modify-write operations.
+- Reads from external or device memory where applicable.
+
+### 4.5 Modification order
+
+Some memory models define a total modification order for each atomic memory location.
+
+\[
+mo_l
+\]
+
+This order constrains modifications to atomic location \(l\).
+
+It must not be confused with one global total order over all atomic locations.
+
+### 4.6 Coherence relations
+
+The model must capture the relevant coherence constraints.
+
+These may include:
+
+- Write-write coherence.
+- Read-read coherence.
+- Read-write coherence.
+- Write-read coherence.
+
+The exact rules are memory-model-specific.
+
+### 4.7 Relation consistency
+
+L0 must validate that all generated ordering relations satisfy the selected model's consistency rules.
+
+For example, an execution may be rejected if its ordering relations produce a prohibited cycle.
+
+A consistency checker must not assume that an execution is legal merely because each individual thread's local instruction sequence is valid.
+
+---
+
+## 5. Memory Model Architecture
+
+### 5.1 Memory model profiles
+
+L0 must support multiple memory models.
+
+A memory model profile defines:
+
+```text
+MemoryModelProfile:
+    Identity
+    Version
+    LanguageOrArchitecture
+    EventSemantics
+    ProgramOrderRules
+    AtomicityRules
+    SynchronizationRules
+    ReadFromRules
+    ModificationOrderRules
+    CoherenceRules
+    FenceRules
+    ConsistencyConditions
+    UndefinedBehaviorRules
+    SupportedExtensions
+```
+
+Profiles must be versioned.
+
+A verification result under one memory model must not silently transfer to another.
+
+### 5.2 Sequential consistency
+
+Sequential consistency requires an execution to be explainable by a single global order of relevant operations that:
+
+1. Preserves each agent's required program order.
+2. Produces observations consistent with the global order.
+
+Conceptually:
+
+\[
+SC(E)\iff
+\exists <_{SC}:
+TotalOrder(E)
+\land
+ProgramOrderPreserved
+\land
+ObservationsConsistent
+\]
+
+Sequential consistency is a useful foundational model, but it is not a universal assumption for real systems.
+
+### 5.3 Relaxed and weak memory models
+
+Modern languages and processors may permit behaviors that sequential consistency forbids.
+
+L0 must support models with:
+
+- Relaxed atomic operations.
+- Acquire and release semantics.
+- Fences.
+- Per-location coherence.
+- Store buffering.
+- Load buffering.
+- Speculative execution constraints.
+- Architecture-specific ordering rules.
+
+The verifier must model the exact permitted behaviors rather than assume sequential consistency.
+
+### 5.4 Architecture-specific models
+
+L0 should provide semantic profiles for relevant processor architectures, including:
+
+- x86-64.
+- ARM and AArch64.
+- RISC-V.
+- Other architectures through extensible profiles.
+
+These profiles must account for their documented memory-ordering rules and relevant extensions.
+
+The source-language memory model and hardware memory model are separate layers.
+
+A source-language program may be compiled into machine instructions whose correctness depends on preserving the source-level concurrency guarantees.
+
+The compiler-to-machine correspondence must therefore preserve relevant concurrency behavior.
+
+### 5.5 Language-specific memory models
+
+L0 must support language-specific semantics.
+
+Examples include:
+
+- C and C++ concurrency semantics.
+- Rust's atomic and synchronization semantics.
+- Java's memory model.
+- Other languages through verified or validated adapters.
+
+Different languages define data races, atomicity, synchronization, and undefined behavior differently.
+
+L0 must not apply one language's definition to another.
+
+### 5.6 Memory model translation
+
+When verifying a source program against a machine target, L0 may need to establish:
+
+\[
+SourceExecution
+\rightsquigarrow
+MachineExecution
+\]
+
+The correspondence must preserve the properties being verified.
+
+A source-level proof that ignores machine-level ordering cannot independently establish correctness of the compiled executable.
+
+---
+
+## 6. Atomic Operations
+
+### 6.1 Atomicity
+
+An atomic operation must appear indivisible according to the semantics of the selected model.
+
+L0 must distinguish:
+
+- Atomic access.
+- Atomic read-modify-write.
+- Atomic synchronization.
+- Atomic transaction.
+- Hardware-supported atomic instruction.
+- Software-emulated atomic operation.
+
+These concepts are related but not identical.
+
+### 6.2 Atomic operation types
+
+Required operation categories include:
+
+```text
+AtomicOperation =
+    AtomicLoad
+  | AtomicStore
+  | AtomicExchange
+  | CompareExchange
+  | FetchAdd
+  | FetchSub
+  | FetchAnd
+  | FetchOr
+  | FetchXor
+  | AtomicFence
+```
+
+The operation's ordering mode must be explicit.
+
+### 6.3 Memory ordering modes
+
+L0 must support the ordering modes provided by the target language or architecture.
+
+Common modes include:
+
+| Ordering | General meaning |
+|---|---|
+| Relaxed | Atomicity without general cross-location synchronization ordering. |
+| Acquire | Establishes the required ordering for subsequent operations when synchronization conditions hold. |
+| Release | Establishes the required ordering for preceding operations when synchronization conditions hold. |
+| Acquire-release | Combines acquire and release semantics for applicable read-modify-write operations. |
+| Sequentially consistent | Adds the ordering requirements of the selected sequentially consistent model. |
+
+Not every operation supports every ordering mode.
+
+For example, a store generally cannot use acquire semantics under common language atomic APIs.
+
+The legality of each combination must be defined by the semantic profile.
+
+### 6.4 Compare-and-swap
+
+Compare-and-swap operations must model:
+
+- Expected value.
+- Desired value.
+- Success or failure.
+- Memory ordering on success.
+- Memory ordering on failure.
+- Whether the operation is weak or strong.
+- Possible spurious failure where permitted.
+
+L0 must not treat a failed compare-and-swap as a successful modification.
+
+### 6.5 Linearization points
+
+For concurrent operations that claim atomic abstract behavior, L0 must support linearizability reasoning.
+
+A linearization point is a point within an operation's execution interval at which its effect can be treated as taking place atomically with respect to the abstract specification.
+
+L0 must establish:
+
+1. Every completed operation has a valid linearization point.
+2. The linearization order respects required real-time constraints.
+3. The resulting abstract operation sequence satisfies the sequential specification.
+
+This is especially important for:
+
+- Concurrent queues.
+- Stacks.
+- Maps.
+- Counters.
+- Memory allocators.
+- Synchronization primitives.
+
+Linearizability is an abstract-object correctness condition. It does not replace memory-model verification.
+
+---
+
+## 7. Synchronization Primitives
+
+L0 must model synchronization primitives using explicit state transitions and ordering semantics.
+
+### 7.1 Mutexes
+
+A mutex model must define:
+
+- Ownership.
+- Acquisition.
+- Release.
+- Blocking.
+- Recursive or non-recursive behavior.
+- Error conditions.
+- Memory synchronization effects.
+- Cancellation behavior.
+- Fairness guarantees, if any.
+
+A successful mutex acquisition must establish the synchronization behavior specified by the target.
+
+### 7.2 Read-write locks
+
+Read-write locks must model:
+
+- Shared readers.
+- Exclusive writers.
+- Upgrade and downgrade operations where supported.
+- Writer preference or reader preference.
+- Starvation behavior.
+- Fairness guarantees.
+
+A read-write lock that allows continuous readers may starve writers unless the implementation or contract prevents this.
+
+### 7.3 Semaphores
+
+A semaphore must have a formally defined count and transition behavior.
+
+The model must specify:
+
+- Initial count.
+- Acquisition conditions.
+- Release behavior.
+- Blocking queues.
+- Maximum count.
+- Fairness behavior.
+- Overflow and underflow conditions.
+
+### 7.4 Condition variables
+
+Condition variables must be modeled with:
+
+- Associated mutex requirements.
+- Wait registration.
+- Atomic release-and-wait behavior.
+- Wake-up behavior.
+- Spurious wake-ups where permitted.
+- Notification ordering.
+- Predicate rechecking.
+
+A notification does not generally prove that the condition a thread wants is true.
+
+L0 must verify the actual predicate and synchronization protocol.
+
+### 7.5 Barriers
+
+Barrier models must define:
+
+- Required participant count.
+- Arrival conditions.
+- Release conditions.
+- Reusable or one-shot behavior.
+- Failure and cancellation handling.
+- Memory synchronization effects.
+
+### 7.6 Fences
+
+Fences must be interpreted according to their language or architecture semantics.
+
+L0 must not treat a fence as a universal command that makes all memory operations globally ordered.
+
+The exact relationships established by a fence depend on the operations around it and the selected model.
+
+### 7.7 Thread lifecycle operations
+
+Thread creation, start, join, cancellation, and termination must establish their required ordering and lifecycle conditions.
+
+For example, initialization performed before thread creation may be visible to the new thread under the appropriate language semantics.
+
+Joining a thread may establish an ordering between its completed actions and the joining thread's subsequent actions.
+
+These relationships must be modeled explicitly.
+
+---
+
+## 8. Data Race Verification
+
+### 8.1 General definition
+
+A data race is a memory-model-specific violation involving conflicting accesses.
+
+A typical conflicting pair consists of:
+
+- Accesses to the same memory location or overlapping memory region.
+- At least one write.
+- Accesses from different execution agents.
+- At least one non-atomic access.
+- No ordering relationship sufficient to prevent the race under the selected language model.
+
+The exact definition must come from the selected semantic profile.
+
+For languages such as C and C++, a data race can cause undefined behavior.
+
+L0 must not assume that the program continues with predictable behavior after such a violation.
+
+### 8.2 Conflict relation
+
+Define:
+
+\[
+Conflict(e_1,e_2)
+\]
+
+when two events access overlapping memory locations and at least one event modifies the accessed memory.
+
+The analysis must account for:
+
+- Access widths.
+- Partial overlaps.
+- Object identity.
+- Allocation generation.
+- Aliasing.
+- Subobjects.
+- Atomic versus non-atomic access.
+- Language-specific conflict rules.
+
+### 8.3 Race predicate
+
+A simplified race predicate is:
+
+\[
+Race(e_1,e_2)
+\]
+
+when:
+
+\[
+Conflict(e_1,e_2)
+\]
+
+and:
+
+\[
+DifferentAgents(e_1,e_2)
+\]
+
+and:
+
+\[
+AtLeastOneNonAtomic(e_1,e_2)
+\]
+
+and the required ordering or synchronization relation is absent.
+
+This predicate is illustrative. The exact rule must be instantiated from the language's memory model.
+
+### 8.4 Race classification
+
+L0 must distinguish:
+
+- Definite data race.
+- Potential data race.
+- Atomicity violation.
+- Missing synchronization.
+- Unsafe publication.
+- Lifetime race.
+- Destruction race.
+- Initialization race.
+- Concurrent mutation.
+- Invalid synchronization usage.
+
+A possible race discovered through conservative analysis is not automatically a confirmed race.
+
+The result must identify the approximation used.
+
+### 8.5 Data race counterexamples
+
+A confirmed race report must contain:
+
+```text
+DataRaceEvidence:
+    TargetIdentity
+    MemoryModel
+    EventA
+    EventB
+    AgentA
+    AgentB
+    MemoryLocation
+    AccessWidths
+    AccessKinds
+    Atomicity
+    ConflictProof
+    OrderingAnalysis
+    SynchronizationAnalysis
+    ObjectLifetime
+    ReproductionTrace
+```
+
+For a definite race, the evidence must establish that both accesses are permitted to occur in a common execution and satisfy the language-specific race definition.
+
+A pair of source locations that appear to access the same variable is insufficient without alias and execution evidence.
+
+---
+
+## 9. Other Concurrency-Related Memory Violations
+
+Data races are only one category of concurrency defect.
+
+L0 must also analyze:
+
+### 9.1 Use-after-free races
+
+A thread may access an object after another thread has destroyed or deallocated it.
+
+The analysis must account for:
+
+- Object identity.
+- Allocation generation.
+- Lifetime boundaries.
+- Concurrent readers.
+- Reclamation protocol.
+- Synchronization before deallocation.
+
+### 9.2 Double-free races
+
+Multiple agents may attempt to release the same allocation.
+
+L0 must establish whether the ownership and lifecycle rules permit the release.
+
+### 9.3 Initialization races
+
+An object may become visible to another thread before initialization is complete.
+
+The verifier must analyze publication, visibility, and synchronization.
+
+### 9.4 Destruction races
+
+A synchronization object or data structure may be destroyed while another agent still uses it.
+
+The proof must establish that all relevant users have ceased accessing it before destruction.
+
+### 9.5 ABA problems
+
+An atomic location may change from value A to B and later return to A.
+
+A compare-and-swap operation may therefore observe the same value while the underlying object identity or lifecycle has changed.
+
+L0 must support generation tags, version counters, tagged pointers, and other formal representations when analyzing ABA-sensitive algorithms.
+
+### 9.6 Memory reclamation
+
+L0 should support verification of reclamation strategies including:
+
+- Reference counting.
+- Hazard pointers.
+- Epoch-based reclamation.
+- Read-copy-update.
+- Quiescent-state-based reclamation.
+
+Each method must establish that no permitted concurrent access can outlive the object's reclamation point.
+
+---
+
+## 10. Concurrency Safety and Ownership
+
+FOUNDATION-010 and FOUNDATION-026 define the memory and ownership foundations.
+
+This specification defines their concurrent application.
+
+### 10.1 Ownership across threads
+
+A value may be:
+
+- Exclusively owned by one agent.
+- Shared immutably.
+- Shared through synchronized mutable access.
+- Transferred between agents.
+- Shared through atomic state.
+
+The ownership model must establish that concurrent access is permitted.
+
+### 10.2 Capability transfer
+
+Capabilities from FOUNDATION-010 remain authoritative.
+
+A capability transfer between agents must preserve:
+
+- Object identity.
+- Allocation generation.
+- Bounds.
+- Permissions.
+- Ownership status.
+- Loan validity.
+- Synchronization requirements.
+
+A transfer must not duplicate unique or affine authority.
+
+### 10.3 Thread-safe abstractions
+
+A thread-safe data structure must provide a contract describing:
+
+- Permitted concurrent operations.
+- Linearization guarantees.
+- Memory ordering requirements.
+- Ownership and lifetime behavior.
+- Failure conditions.
+- Progress guarantees.
+- Resource constraints.
+
+The term *thread-safe* must not be accepted as a sufficient formal specification.
+
+### 10.4 Separation logic
+
+L0 should support concurrent separation logic and related resource-sensitive proof systems.
+
+The proof system must distinguish:
+
+- Exclusive ownership.
+- Shared read permissions.
+- Fractional permissions.
+- Atomic resources.
+- Invariant resources.
+- Synchronization resources.
+
+The soundness conditions for each supported logic must be independently established.
+
+A frame rule may only be applied when the relevant noninterference and resource-disjointness conditions hold.
+
+---
+
+## 11. Concurrent Correctness Properties
+
+L0 must support several distinct notions of concurrent correctness.
+
+### 11.1 Linearizability
+
+A concurrent object is linearizable when each completed operation can be assigned a point between invocation and response such that the resulting history satisfies the object's sequential specification.
+
+### 11.2 Sequential consistency of histories
+
+A concurrent history is sequentially consistent when its operations can be placed in a single global order preserving each agent's program order and satisfying the abstract specification.
+
+This is an object-history property and must not be confused with every language-level memory consistency rule.
+
+### 11.3 Serializability
+
+For transactional systems, L0 must support serializability analysis.
+
+A transaction history is serializable when its observable effects are equivalent to a permitted serial execution.
+
+Supported forms should include:
+
+- Conflict serializability.
+- View serializability where feasible.
+- Strict serializability.
+- Serializable snapshot isolation analysis through an appropriate formal model.
+
+The exact transaction model and isolation guarantees must be declared.
+
+### 11.4 Refinement
+
+A concurrent implementation may refine an abstract specification.
+
+The refinement proof must preserve the relevant observable behavior, including:
+
+- Operation results.
+- Ordering constraints.
+- Atomicity.
+- Synchronization behavior.
+- Failure behavior.
+- Progress guarantees where required.
+
+### 11.5 Noninterference
+
+L0 must support proofs that one agent cannot improperly influence another agent's protected state or observations.
+
+This includes:
+
+- Memory isolation.
+- Information-flow restrictions.
+- Ownership boundaries.
+- Shared-state access policies.
+- Security-sensitive synchronization.
+
+### 11.6 Determinism
+
+A concurrent system may be nondeterministic while still correct.
+
+L0 must distinguish:
+
+- Deterministic execution.
+- Deterministic observable results.
+- Nondeterministic but specification-conforming execution.
+- Nondeterminism caused by environmental behavior.
+- Nondeterminism caused by data races or undefined behavior.
+
+The existence of multiple legal executions is not automatically a defect.
+
+---
+
+## 12. Deadlocks and Dependency Analysis
+
+FOUNDATION-028 defines deadlock and progress verification.
+
+FOUNDATION-029 supplies the concurrency relations needed to analyze their causes.
+
+L0 must construct dependency graphs representing:
+
+- Thread-to-lock dependencies.
+- Resource ownership.
+- Wait-for relationships.
+- Condition-variable dependencies.
+- Message dependencies.
+- Barrier participation.
+- Transaction dependencies.
+
+A wait-for graph may be represented as:
+
+\[
+G_W=(V,E)
+\]
+
+where vertices represent agents and resources, and edges represent waiting or ownership relationships.
+
+Cycles may indicate potential deadlocks.
+
+However, a graph cycle alone is not universally sufficient to prove an actual deadlock.
+
+The verifier must account for:
+
+- Resource multiplicity.
+- Current resource availability.
+- Alternative execution paths.
+- External events.
+- Recovery mechanisms.
+- Whether the wait conditions can actually hold simultaneously.
+
+A confirmed deadlock certificate must establish a reachable state in which the relevant required progress cannot occur.
+
+---
+
+## 13. State-Space Exploration and Reduction
+
+Concurrent systems can produce extremely large execution spaces.
+
+L0 must support techniques that reduce exploration without losing the validity of the requested conclusion.
+
+### 13.1 Partial-order reduction
+
+Independent transitions may be explored in reduced combinations when their ordering does not affect the property being verified.
+
+Define an independence relation:
+
+\[
+Indep(a,b)
+\]
+
+when the two transitions commute and preserve the relevant observable behavior under the selected model.
+
+A partial-order reduction must prove or rely on a justified preservation theorem for the target property.
+
+### 13.2 Symmetry reduction
+
+Equivalent agents or states may be represented by canonical forms.
+
+The reduction must preserve:
+
+- Agent identity distinctions where relevant.
+- Resource ownership.
+- Observable results.
+- Fairness constraints.
+- The property being checked.
+
+### 13.3 State canonicalization
+
+Equivalent states may be merged only when their equivalence relation is justified.
+
+### 13.4 Happens-before reduction
+
+L0 may use happens-before information to exclude execution orders that cannot affect the selected property.
+
+The reduction must not remove behaviors that are observable under the memory model.
+
+### 13.5 Dynamic partial-order reduction
+
+Dynamic partial-order reduction may use execution traces to identify alternative orderings that need exploration.
+
+Its completeness and correctness claims must be tied to the exact execution model and reduction algorithm.
+
+### 13.6 Reduction certificates
+
+Every reduction used in a certified result must identify:
+
+- The equivalence or independence relation.
+- The preserved property class.
+- The reduction algorithm.
+- The relevant semantic assumptions.
+- The soundness argument.
+- The resulting exploration coverage.
+
+An optimization that makes exploration smaller but lacks a preservation argument cannot support a certified conclusion.
+
+---
+
+## 14. Verification Techniques
+
+L0 should support multiple complementary approaches.
+
+### 14.1 Static concurrency analysis
+
+Analyze source and intermediate representations without executing the program.
+
+Possible analyses include:
+
+- Lockset analysis.
+- Alias analysis.
+- Points-to analysis.
+- Thread escape analysis.
+- Ownership analysis.
+- Atomicity analysis.
+- Happens-before approximation.
+- Synchronization protocol analysis.
+
+Static results may be conservative.
+
+Potential violations must be distinguished from confirmed violations.
+
+### 14.2 Dynamic race detection
+
+Analyze execution traces produced by instrumentation or runtime monitoring.
+
+Possible methods include:
+
+- Happens-before-based race detection.
+- Lockset-based race detection.
+- Hybrid detection.
+- Atomicity monitoring.
+- Lifetime monitoring.
+
+Dynamic analysis can establish violations on observed executions but cannot generally prove that unobserved executions are safe.
+
+### 14.3 Symbolic execution
+
+Explore symbolic concurrent executions with explicit scheduling and memory-model constraints.
+
+The solver must preserve:
+
+- Event ordering.
+- Read-from relations.
+- Atomicity.
+- Synchronization.
+- Memory consistency.
+- Path conditions.
+
+### 14.4 Model checking
+
+Explore finite or abstract concurrent transition systems.
+
+Supported properties should include:
+
+- Race freedom.
+- Deadlock freedom.
+- Mutual exclusion.
+- Invariant preservation.
+- Linearizability.
+- Temporal correctness.
+- Fairness.
+- Progress.
+
+### 14.5 Bounded concurrency analysis
+
+Bounded exploration may constrain:
+
+- Number of threads.
+- Context switches.
+- Execution steps.
+- Queue lengths.
+- Loop iterations.
+- Memory allocations.
+- Transaction counts.
+
+All bounds must be disclosed.
+
+A bounded result must not be represented as a proof over unbounded thread counts or execution lengths.
+
+### 14.6 Compositional verification
+
+Components may be verified independently using contracts.
+
+The composition must account for shared memory, synchronization protocols, environmental assumptions, and progress dependencies.
+
+A component's local correctness does not imply global correctness without a valid composition theorem.
+
+---
+
+## 15. Synchronization Protocol Verification
+
+L0 must be able to verify synchronization protocols as formal state machines.
+
+Examples include:
+
+- Mutex protocols.
+- Reader-writer protocols.
+- Producer-consumer systems.
+- Barriers.
+- Work-stealing queues.
+- Reference-counting protocols.
+- Lock-free algorithms.
+- Message-passing coordination.
+- Transaction commit protocols.
+
+Each protocol must define:
+
+1. Its states.
+2. Its transitions.
+3. Its participants.
+4. Its synchronization events.
+5. Its permitted observations.
+6. Its safety properties.
+7. Its liveness properties.
+8. Its resource and failure behavior.
+
+Required protocol properties may include:
+
+\[
+G(\neg MutualExclusionViolation)
+\]
+
+\[
+G(Request\Rightarrow F(Granted\lor Rejected))
+\]
+
+\[
+G(Released\Rightarrow PreviouslyAcquired)
+\]
+
+\[
+G(Destroyed\Rightarrow NoActiveUsers)
+\]
+
+The exact predicates must be tied to the protocol's state model.
+
+---
+
+## 16. Distributed Concurrency
+
+Distributed systems require additional semantics beyond shared-memory concurrency.
+
+L0 should support a separate distributed execution profile.
+
+This profile must account for:
+
+- Independent local clocks.
+- Message sending.
+- Message delivery.
+- Message loss.
+- Message duplication.
+- Reordering.
+- Network partitions.
+- Process failures.
+- Recovery.
+- Replication.
+- Distributed synchronization.
+- Consensus assumptions.
+
+A distributed happens-before relation may be defined using:
+
+1. Local process order.
+2. Send-before-receive relationships.
+3. Transitive closure.
+
+This relation is not a global physical-time ordering.
+
+L0 should support verification of:
+
+- Linearizability.
+- Sequential consistency.
+- Eventual consistency.
+- Causal consistency.
+- Serializability.
+- Consensus safety.
+- Consensus liveness.
+- Replication invariants.
+- Exactly-once claims and their implementation assumptions.
+
+The system must distinguish shared-memory consistency from distributed consistency.
+
+They are not interchangeable models.
+
+---
+
+## 17. Counterexample Requirements
+
+Every confirmed concurrency violation must include enough evidence to reconstruct or independently validate the violation.
+
+A generic concurrency counterexample should include:
+
+```text
+ConcurrencyCounterexample:
+    TargetIdentity
+    SemanticModel
+    MemoryModel
+    InitialState
+    Agents
+    EventTrace
+    ProgramOrder
+    SynchronizesWith
+    HappensBefore
+    ReadFrom
+    ModificationOrder
+    ResourceState
+    ViolationPredicate
+    AssumptionStatus
+```
+
+For data races, include the conflicting accesses and ordering analysis.
+
+For linearizability failures, include invocation and response histories and demonstrate that no valid linearization exists.
+
+For deadlocks, include the reachable blocking configuration and dependency evidence.
+
+For memory reclamation failures, include the allocation generation, lifetime transitions, and invalid access.
+
+For weak-memory violations, include the event relations and a demonstration that the execution is permitted by the selected memory model.
+
+A counterexample generated under an incorrect or overly permissive model must not be presented as a target-level defect.
+
+---
+
+## 18. Proof Certificates
+
+All certified concurrency results must integrate with FOUNDATION-019.
+
+A concurrency certificate must bind:
+
+- Target identity.
+- Target revision.
+- Language profile.
+- Compiler and translation identity where applicable.
+- Memory model profile.
+- Agent model.
+- Initial-state conditions.
+- Environmental assumptions.
+- Synchronization assumptions.
+- Property identity.
+- Evidence payload.
+- Resource accounting.
+- Checker version.
+
+### 18.1 Race-freedom certificate
+
+A race-freedom certificate must establish that every relevant pair of conflicting accesses is ordered or otherwise permitted by the language's memory model.
+
+For conservative static analyses, it must establish that the analysis covers the declared target scope and that its approximation is sound.
+
+### 18.2 Atomicity certificate
+
+An atomicity certificate must establish that the relevant operation histories satisfy the specified atomic abstraction.
+
+### 18.3 Linearizability certificate
+
+A linearizability certificate must identify valid linearization points or provide equivalent formal evidence.
+
+### 18.4 Memory-model consistency certificate
+
+A consistency certificate must establish that an execution's event relations satisfy all requirements of the selected memory model.
+
+### 18.5 Refinement certificate
+
+A refinement certificate must establish that the implementation's concurrent behaviors conform to the abstract specification.
+
+### 18.6 Reduction certificate
+
+A state-space reduction certificate must establish that the reduction preserves the relevant verification property.
+
+All certificates must be independently checkable.
+
+---
+
+## 19. Result Classification
+
+L0 must distinguish at least the following statuses.
+
+| Status | Meaning |
+|---|---|
+| `ProvenRaceFree` | Race freedom established for the declared scope and model. |
+| `DataRaceConfirmed` | A valid data-race witness has been established. |
+| `PotentialRace` | A conservative analysis identified a possible race. |
+| `ProvenMemoryModelConsistent` | The analyzed execution or implementation satisfies the selected model's consistency obligations. |
+| `MemoryModelViolation` | A permitted target behavior violates the selected consistency requirements. |
+| `ProvenAtomicity` | The specified atomicity guarantee is established. |
+| `AtomicityViolation` | A valid atomicity violation is established. |
+| `ProvenLinearizable` | The implementation satisfies the declared linearizable specification. |
+| `LinearizabilityViolation` | No valid linearization exists for the supplied history. |
+| `ProvenDeadlockFree` | The declared deadlock-freedom property is established. |
+| `ProvenMutualExclusion` | The mutual-exclusion invariant is established. |
+| `ProvenSynchronizationSafe` | The declared synchronization protocol is verified. |
+| `ProvenRefinement` | Concurrent implementation behavior refines the abstract specification. |
+| `BoundedVerified` | The result holds only within explicit exploration bounds. |
+| `ConditionalProof` | The result depends on declared assumptions. |
+| `CounterexampleFound` | A valid violation witness has been established. |
+| `ResourceExhausted` | Analysis could not complete within the available budget. |
+| `Unknown` | The result could not be established or disproven. |
+| `Unsupported` | The required semantic model or analysis method is unavailable. |
+| `InvalidModel` | The model or its assumptions are inconsistent or inadequate for the requested claim. |
+
+A `PotentialRace` must not be reported as `DataRaceConfirmed`.
+
+A `BoundedVerified` result must not be represented as an unbounded proof.
+
+---
+
+## 20. Resource Accounting
+
+Concurrency verification can grow rapidly with the number of agents and possible interleavings.
+
+L0 must account for:
+
+- Number of agents.
+- Number of execution states.
+- Number of transitions.
+- Number of interleavings considered.
+- Number of synchronization events.
+- Memory-model consistency checks.
+- Alias analysis.
+- Race-pair analysis.
+- Symbolic constraints.
+- Partial-order reduction.
+- Automata construction.
+- Certificate generation.
+- Certificate checking.
+
+The resource vector from FOUNDATION-006 remains authoritative:
+
+\[
+\mathcal R(n)=(T,S,W,D,C,P)
+\]
+
+L0 must distinguish:
+
+- Actual target execution cost.
+- Abstract state-space size.
+- Verification search cost.
+- Proof generation cost.
+- Proof checking cost.
+
+The number of threads alone is not a sufficient complexity measure.
+
+Other relevant parameters include:
+
+- Shared memory locations.
+- Conflicting accesses.
+- Synchronization operations.
+- Context switches.
+- Reachable states.
+- Queue capacity.
+- Dependency graph size.
+- Atomic operation count.
+- Memory-model constraints.
+
+Where possible, complexity should be reported as a function of these parameters rather than only the source-program size.
+
+---
+
+## 21. Integration with Other Foundations
+
+### FOUNDATION-006: Computational and Complexity Space
+
+Concurrency analysis must report work, depth, space, communication, and processor requirements separately.
+
+A parallel algorithm with low depth may still have excessive total work or memory requirements.
+
+### FOUNDATION-010: Memory Architecture and Safety
+
+Object identity, allocation generation, capability authority, bounds, and ownership remain authoritative.
+
+Concurrent access must preserve those guarantees.
+
+### FOUNDATION-017: State-Space Exploration
+
+FOUNDATION-017 supplies the exploration infrastructure.
+
+FOUNDATION-029 defines the concurrent transition and memory-model constraints that exploration must preserve.
+
+### FOUNDATION-021: Model Adequacy
+
+The memory model must correspond to the actual target language, compiler, runtime, and architecture.
+
+A model-level race-freedom result is not automatically a target-level guarantee.
+
+### FOUNDATION-024: Operational Semantics
+
+Concurrent execution must be represented as a valid extension of the operational semantics.
+
+### FOUNDATION-026: Program State and Dataflow
+
+Ownership, aliases, memory dependencies, and dataflow must be analyzed across execution agents.
+
+### FOUNDATION-027: Contracts and Compositional Correctness
+
+Concurrent component contracts must specify shared-state permissions, synchronization behavior, and interference assumptions.
+
+### FOUNDATION-028: Termination, Progress, and Fairness
+
+FOUNDATION-029 provides the concurrency semantics needed to verify scheduler behavior, per-thread progress, starvation, and fairness-dependent liveness.
+
+### FOUNDATION-019 and FOUNDATION-020: Evidence and Kernel
+
+Concurrency results require independently checked evidence.
+
+Complex exploration and analysis engines remain untrusted unless their correctness is separately established.
+
+---
+
+## 22. Security and Reliability Applications
+
+Concurrency verification must support the discovery and proof of defects such as:
+
+- Race-condition vulnerabilities.
+- Time-of-check to time-of-use errors.
+- Double-free vulnerabilities.
+- Use-after-free races.
+- Unsafe object publication.
+- Lock-order inversions.
+- Deadlock-based denial of service.
+- Atomicity violations.
+- Incorrect reference counting.
+- ABA vulnerabilities.
+- Incorrect memory reclamation.
+- Inconsistent authorization state.
+- Transaction isolation violations.
+- Data corruption caused by unsynchronized writes.
+
+Security verification must account for adversarial scheduling and environmental behavior where the threat model requires it.
+
+A proof under a cooperative scheduler cannot establish security against an adversarial scheduler without a justified relationship between the two models.
+
+---
+
+## 23. Required Verification Workflow
+
+The standard concurrency verification workflow is:
+
+1. Identify the target and revision.
+2. Identify the language, runtime, and architecture profiles.
+3. Select the applicable memory model.
+4. Identify execution agents.
+5. Construct the event and shared-state model.
+6. Identify memory accesses and synchronization operations.
+7. Establish aliasing and object-lifetime information.
+8. Construct ordering and read-from relations.
+9. Generate concurrency verification obligations.
+10. Analyze safety, consistency, atomicity, and progress.
+11. Apply sound state-space reductions where appropriate.
+12. Produce certificates or counterexamples.
+13. Independently validate the evidence.
+14. Establish model-to-target correspondence.
+15. Report the result, assumptions, bounds, and resource usage.
+
+The workflow may be incremental, but every result must remain attached to the model and target revision from which it was derived.
+
+---
+
+## 24. `collect` Integration
+
+The `collect` facility must support concurrency-focused discovery.
+
+Examples:
+
+```text
+collect potential_data_races
+    in module M
+```
+
+```text
+collect unsynchronized_shared_writes
+    across all execution agents
+    in system S
+```
+
+```text
+collect lock_order_cycles
+    in subsystem X
+```
+
+```text
+collect unsafe_memory_reclamation_paths
+    in allocator A
+```
+
+```text
+collect atomic_operations
+    where ordering is weaker than required
+    in module M
+```
+
+```text
+collect concurrent_histories
+    that violate linearizability
+    for object O
+```
+
+Every collection must disclose:
+
+- Target and revision.
+- Predicate.
+- Search method.
+- Memory model.
+- Analysis bounds.
+- Approximation.
+- Discovered evidence.
+- Completeness status.
+- Unresolved cases.
+
+An empty result must not be presented as proof of absence unless the collection procedure is complete for the declared scope.
+
+---
+
+## 25. Formal Design Invariants
+
+**029-I1: Explicit Agent Semantics**
+
+Every concurrent execution must identify its execution agents and their transition semantics.
+
+**029-I2: Explicit Memory Model**
+
+Every memory consistency claim must identify the applicable language or architecture memory model.
+
+**029-I3: Ordering Separation**
+
+Program order, synchronization order, happens-before, read-from, and modification order must remain distinct relations.
+
+**029-I4: No Implicit Sequential Consistency**
+
+L0 must never assume sequential consistency unless the target semantics establish it.
+
+**029-I5: Race Definition Authority**
+
+Data races must be classified according to the selected language memory model.
+
+**029-I6: Atomicity Accountability**
+
+An operation must not be treated as atomic merely because it appears as one source-language statement.
+
+**029-I7: Lifetime Safety**
+
+Concurrent access must respect object lifetime, allocation identity, ownership, and reclamation rules.
+
+**029-I8: Synchronization Validity**
+
+Synchronization claims must be supported by the actual synchronization semantics.
+
+**029-I9: Reduction Soundness**
+
+State-space reductions must preserve the properties for which they are used.
+
+**029-I10: Progress Separation**
+
+Global progress, individual progress, lock freedom, wait freedom, and starvation freedom must remain distinct.
+
+**029-I11: Target Correspondence**
+
+A verified concurrency model must be adequately related to the actual target before target-level certification.
+
+**029-I12: Independent Evidence**
+
+Certified concurrency conclusions require independently checked evidence.
+
+---
+
+## 26. Research and Implementation Milestones
+
+**Milestone 1: Concurrent event model**
+
+Define execution agents, events, global states, and legal interleavings.
+
+**Milestone 2: Basic memory-order relations**
+
+Implement program order, synchronizes-with, happens-before, read-from, and per-location modification order where applicable.
+
+**Milestone 3: Sequentially consistent model**
+
+Build an initial model checker for sequentially consistent concurrent systems.
+
+**Milestone 4: Synchronization semantics**
+
+Model mutexes, condition variables, semaphores, barriers, fences, and thread lifecycle operations.
+
+**Milestone 5: Race verification**
+
+Implement race-pair analysis, alias-aware conflict detection, and independently checkable race evidence.
+
+**Milestone 6: Weak-memory models**
+
+Introduce relaxed atomics, acquire-release ordering, sequentially consistent atomics, and architecture-specific memory models.
+
+**Milestone 7: Concurrent correctness**
+
+Support linearizability, atomicity, serializability, mutual exclusion, and refinement.
+
+**Milestone 8: State-space reduction**
+
+Implement partial-order reduction, symmetry reduction, and dynamic concurrency exploration with preservation evidence.
+
+**Milestone 9: Memory reclamation verification**
+
+Support lifetime-sensitive analysis of reference counting, hazard pointers, epoch-based reclamation, and related approaches.
+
+**Milestone 10: Distributed concurrency**
+
+Introduce message-passing semantics and distributed consistency models as a separate execution profile.
+
+---
+
+## 27. Final Governing Principle
+
+Concurrency cannot be verified by inspecting each thread independently.
+
+The behavior of a concurrent system emerges from the interaction between:
+
+- Agent-local execution.
+- Shared state.
+- Memory ordering.
+- Synchronization.
+- Object lifetime.
+- Environmental behavior.
+- Scheduling.
+- Resource constraints.
+
+Therefore:
+
+\[
+\boxed{
+VerifiedConcurrency =
+\text{Agent Semantics}
++
+\text{Memory Model}
++
+\text{Synchronization}
++
+\text{State Interaction}
++
+\text{Checked Evidence}
+}
+\]
+
+L0 must establish not only that each thread's local behavior is valid, but also that the combined behavior of all agents satisfies the declared system specification.
+
+It must account for every behavior permitted by the selected execution model, including weak-memory outcomes and adversarial scheduling where applicable.
+
+**No concurrent system may be certified as race-free, atomic, linearizable, memory-model consistent, or correctly synchronized without explicit semantics and independently validated evidence.**
+
+
+
+# L0-FOUNDATION-030: Distributed Systems Semantics, Message Passing, and Consistency Verification
+
+**Status:** Research Specification  
+**Category:** Formal Verification / Distributed Systems / Communication Semantics  
+**Version:** 1.0
+
+**Dependencies:**
+- L0-FOUNDATION-006: Computational and Complexity Space
+- L0-FOUNDATION-017: Formal Reasoning, State-Space Exploration, and Counterexample Discovery
+- L0-FOUNDATION-019: Proof Certificates, Proof Checking, and Independent Verification
+- L0-FOUNDATION-020: Proof Kernel Architecture, TCB, and Kernel Soundness
+- L0-FOUNDATION-021: Semantic Model Architecture and Target Correspondence
+- L0-FOUNDATION-022: Multi-Level Verification Architecture and Cross-Level Composition
+- L0-FOUNDATION-024: Program Semantics, Operational Semantics, and Formal Execution Models
+- L0-FOUNDATION-027: Program Invariants, Contracts, and Compositional Correctness
+- L0-FOUNDATION-028: Termination, Progress, Liveness, and Fairness Verification
+- L0-FOUNDATION-029: Concurrency Semantics, Memory Models, and Race Verification
+
+---
+
+## 1. Purpose
+
+This specification defines how L0 models, analyzes, and verifies distributed systems.
+
+Its objectives are to establish formal methods for:
+
+1. Modeling independently executing distributed participants.
+2. Representing message-passing communication.
+3. Modeling unreliable networks.
+4. Representing partial failures and recovery.
+5. Defining distributed event ordering.
+6. Verifying distributed consistency models.
+7. Verifying replication and synchronization protocols.
+8. Analyzing consensus algorithms.
+9. Verifying distributed transactions.
+10. Establishing safety and liveness guarantees under network and failure assumptions.
+11. Verifying security properties across distributed trust boundaries.
+12. Establishing whether an implementation conforms to its abstract distributed specification.
+
+Distributed systems introduce a fundamental distinction between local state and global behavior.
+
+Each participant has access to its own local state and whatever information it has received through communication. No participant necessarily knows the current state of every other participant.
+
+Consequently, the global system must be modeled as a composition of local state machines and communication channels.
+
+The governing principle is:
+
+> L0 must verify distributed behavior using explicit communication, failure, ordering, and consistency semantics, without assuming instantaneous communication or globally shared knowledge.
+
+---
+
+## 2. Distributed System Model
+
+### 2.1 System definition
+
+Define a distributed system:
+
+\[
+\mathcal D=(N,X,I,\rightarrow,\mathcal N,\mathcal F,\mathcal C,E,R,V)
+\]
+
+where:
+
+- \(N\) is the set of distributed nodes.
+- \(X\) is the global configuration space.
+- \(I\) is the set of initial configurations.
+- \(\rightarrow\) is the global transition relation.
+- \(\mathcal N\) is the network model.
+- \(\mathcal F\) is the failure model.
+- \(\mathcal C\) is the consistency model.
+- \(E\) represents external environmental behavior.
+- \(R\) represents resource accounting.
+- \(V\) identifies the semantic model and version.
+
+A node may represent:
+
+- A physical server.
+- A virtual machine.
+- A process.
+- A container.
+- A database replica.
+- A storage device.
+- A client.
+- A distributed service.
+- A network-connected hardware component.
+
+### 2.2 Node state
+
+Each node has local state:
+
+\[
+State(n)
+\]
+
+including, where applicable:
+
+- Local variables.
+- Local persistent storage.
+- Volatile memory.
+- Network connection state.
+- Message queues.
+- Protocol state.
+- Local clock.
+- Failure state.
+- Resource state.
+- Security credentials and authority.
+
+The global configuration is a mathematical composition of these local states and the network state.
+
+This does not mean that any individual node can observe the complete global configuration.
+
+### 2.3 Local transition systems
+
+Each node is modeled as a state machine:
+
+\[
+M_n=(S_n,I_n,\rightarrow_n,O_n)
+\]
+
+where:
+
+- \(S_n\) is the node's state space.
+- \(I_n\) is its initial state space.
+- \(\rightarrow_n\) is its local transition relation.
+- \(O_n\) is its observable behavior.
+
+The distributed system composes these machines through communication and shared environmental constraints.
+
+### 2.4 Open and closed systems
+
+L0 must distinguish:
+
+**Closed distributed systems:** All modeled participants and communication behavior are included in the system boundary.
+
+**Open distributed systems:** External participants, services, networks, or environmental events may influence execution.
+
+Open-system verification requires explicit assumptions about external behavior.
+
+An unspecified external service must not be treated as reliable merely because its behavior is inconvenient to model.
+
+---
+
+## 3. Message-Passing Semantics
+
+### 3.1 Message representation
+
+A message must have an explicit semantic representation.
+
+\[
+m=(id,src,dst,payload,metadata,security,delivery)
+\]
+
+where:
+
+- `id` identifies the message.
+- `src` identifies the sender.
+- `dst` identifies the destination or destination set.
+- `payload` contains the message data.
+- `metadata` contains protocol-specific information.
+- `security` contains authentication and authorization context.
+- `delivery` describes its network lifecycle.
+
+A message may also include:
+
+- Sequence numbers.
+- Request identifiers.
+- Correlation identifiers.
+- Protocol versions.
+- Checksums.
+- Authentication tags.
+- Expiration times.
+- Idempotency keys.
+- Causal metadata.
+- Serialization information.
+
+### 3.2 Message lifecycle
+
+A message may move through the following conceptual states:
+
+```text
+Created
+  -> Submitted
+  -> AcceptedByTransport
+  -> InTransit
+  -> Delivered
+  -> Received
+  -> Processed
+  -> Acknowledged
+```
+
+Alternative outcomes include:
+
+```text
+Dropped
+Duplicated
+Delayed
+Reordered
+Rejected
+Expired
+Corrupted
+Lost
+```
+
+These are semantic states, not mandatory transport-layer implementation details.
+
+L0 must distinguish:
+
+- A message submitted by an application.
+- A message accepted by a local transport.
+- A message delivered to a remote endpoint.
+- A message received by an application.
+- A message successfully processed.
+- A message whose effects were durably committed.
+
+These are separate guarantees.
+
+For example, successful transport delivery does not prove that a remote database transaction committed.
+
+### 3.3 Communication transitions
+
+The global transition relation must include operations such as:
+
+\[
+Send(n_i,n_j,m)
+\]
+
+\[
+Deliver(n_i,n_j,m)
+\]
+
+\[
+Receive(n_j,m)
+\]
+
+\[
+Process(n_j,m)
+\]
+
+\[
+Acknowledge(n_j,m)
+\]
+
+Each transition has explicit preconditions, effects, and resource costs.
+
+### 3.4 Network channels
+
+A network channel is modeled as:
+
+\[
+Channel=(Source,Destination,Queue,Policy,State)
+\]
+
+The channel policy specifies:
+
+- Ordering guarantees.
+- Delivery guarantees.
+- Duplication behavior.
+- Maximum message size.
+- Delay model.
+- Capacity.
+- Failure behavior.
+- Authentication and integrity guarantees.
+
+Different channels may have different properties.
+
+L0 must not infer reliable, ordered delivery from the mere existence of a network connection.
+
+---
+
+## 4. Network Models
+
+### 4.1 Reliable channels
+
+A reliable channel may guarantee that every valid submitted message is eventually delivered, provided the relevant endpoints remain operational and the network assumptions hold.
+
+The guarantee must specify:
+
+- Whether delivery is exactly once or at least once.
+- Whether messages can be reordered.
+- Whether delivery is conditional on endpoint availability.
+- Whether acknowledgment is required.
+- Whether the guarantee survives process restart.
+
+### 4.2 Unreliable channels
+
+An unreliable channel may:
+
+- Lose messages.
+- Duplicate messages.
+- Delay messages indefinitely.
+- Reorder messages.
+- Reject messages.
+- Become unavailable.
+
+The permitted behaviors must be formally defined.
+
+### 4.3 FIFO channels
+
+A FIFO channel preserves message order for a specified sender-receiver pair.
+
+If:
+
+\[
+Send(m_1)<Send(m_2)
+\]
+
+then the channel guarantees the corresponding delivery order, subject to its declared semantics.
+
+FIFO ordering must not be mistaken for global ordering across multiple senders.
+
+### 4.4 Bounded-delay channels
+
+A bounded-delay channel guarantees delivery within a specified time bound under its assumptions.
+
+\[
+Send(m,t)\Rightarrow Deliver(m,t+\Delta)
+\]
+
+The model must identify:
+
+- Clock semantics.
+- Network delay.
+- Processing delay.
+- Queueing delay.
+- Failure exclusions.
+- Whether \(\Delta\) is a strict or inclusive bound.
+
+### 4.5 Network partitions
+
+A network partition prevents communication between selected subsets of nodes.
+
+L0 must represent partitioned network topologies and their duration.
+
+The model must distinguish:
+
+- Temporary partition.
+- Permanent partition.
+- Asymmetric communication failure.
+- Partial packet loss.
+- Partition recovery.
+
+A node that cannot communicate with another node cannot automatically distinguish a failed peer from a slow or disconnected peer.
+
+This uncertainty must be preserved in the model.
+
+---
+
+## 5. Distributed Event Ordering
+
+### 5.1 Local event order
+
+Each node has a local event order:
+
+\[
+po_n
+\]
+
+This order constrains events occurring within that node.
+
+### 5.2 Send-receive order
+
+If a message is sent and subsequently received:
+
+\[
+Send(m)\rightarrow Receive(m)
+\]
+
+The send event precedes the corresponding receive event.
+
+The relation only exists when the message is actually received.
+
+### 5.3 Happens-before
+
+L0 must support distributed happens-before reasoning.
+
+For events \(a\) and \(b\):
+
+\[
+a\rightarrow b
+\]
+
+if:
+
+1. They occur in the required local order within one node.
+2. \(a\) is a send event and \(b\) is the corresponding receive event.
+3. The relationship follows transitively.
+
+This relation is a partial order.
+
+It does not establish a unique global chronological order.
+
+### 5.4 Concurrent events
+
+Two events are concurrent when neither happens-before the other:
+
+\[
+\neg(a\rightarrow b)
+\land
+\neg(b\rightarrow a)
+\]
+
+Concurrent events may be ordered differently by different observers.
+
+L0 must preserve this uncertainty.
+
+### 5.5 Lamport clocks
+
+L0 should support logical clocks.
+
+A Lamport clock assigns a scalar timestamp to events while preserving happens-before ordering:
+
+\[
+a\rightarrow b\Rightarrow L(a)<L(b)
+\]
+
+The converse does not necessarily hold.
+
+A larger Lamport timestamp does not prove that one event causally influenced another.
+
+### 5.6 Vector clocks
+
+L0 should support vector clocks for representing causal relationships under appropriate membership and protocol assumptions.
+
+For vector timestamps \(V(a)\) and \(V(b)\):
+
+\[
+a\rightarrow b
+\]
+
+can be established when:
+
+\[
+V(a)<V(b)
+\]
+
+under componentwise ordering with at least one strict component.
+
+Incomparable vector timestamps indicate concurrent events within the modeled vector-clock system.
+
+Membership changes and dynamic node sets require explicit treatment.
+
+### 5.7 Physical clocks
+
+Physical clock models must account for:
+
+- Clock drift.
+- Clock skew.
+- Synchronization error.
+- Clock jumps.
+- Clock uncertainty.
+- Network delay.
+- Clock-source failure.
+
+A timestamp is not automatically proof of causal order.
+
+Any proof using physical timestamps must establish the required clock assumptions.
+
+---
+
+## 6. Failure Semantics
+
+Distributed failures must be modeled as first-class transitions.
+
+### 6.1 Crash-stop failures
+
+A crash-stop node halts and never resumes.
+
+The failure model must identify whether messages already sent remain deliverable.
+
+### 6.2 Crash-recovery failures
+
+A crash-recovery node may stop and later restart.
+
+Its state may include:
+
+- Volatile memory lost on crash.
+- Persistent state preserved.
+- Partially completed operations.
+- Uncommitted writes.
+- Recovery logs.
+- Reconstructed protocol state.
+
+The persistence semantics must be explicit.
+
+### 6.3 Omission failures
+
+An omission failure occurs when a node or communication channel fails to perform an expected action.
+
+Examples:
+
+- A message is not sent.
+- A message is not received.
+- A response is omitted.
+- A storage write is not performed.
+
+### 6.4 Byzantine failures
+
+A Byzantine participant may behave arbitrarily within the declared adversary model.
+
+Possible behavior includes:
+
+- Sending conflicting messages.
+- Sending malformed messages.
+- Sending inconsistent responses to different participants.
+- Violating protocol rules.
+- Deliberately withholding messages.
+- Attempting to forge or replay messages.
+
+L0 must distinguish crash-failure assumptions from Byzantine-failure assumptions.
+
+A protocol proven safe under crash-stop failures is not thereby proven safe against Byzantine participants.
+
+### 6.5 Partial failures
+
+A distributed system may continue operating while some nodes or communication paths fail.
+
+L0 must model partial failures explicitly.
+
+A global failure flag is insufficient for systems in which some participants remain available while others are not.
+
+### 6.6 Failure detectors
+
+Failure detectors provide information about suspected failures.
+
+L0 must model:
+
+- Detection delay.
+- False suspicions.
+- Missed failures.
+- Recovery notifications.
+- Completeness properties.
+- Accuracy properties.
+
+A timeout is evidence of delayed response, not proof of remote process failure.
+
+---
+
+## 7. Consistency Models
+
+L0 must provide a formal registry of distributed consistency models.
+
+The model must distinguish storage consistency, operation consistency, transaction consistency, and causal ordering.
+
+### 7.1 Linearizability
+
+A distributed object is linearizable when its concurrent history can be mapped to a legal sequential history that respects real-time ordering.
+
+If operation \(A\) completes before operation \(B\) begins, the linearized history must preserve that order.
+
+Linearizability is a strong consistency guarantee.
+
+The proof must identify:
+
+- Invocation events.
+- Response events.
+- Operation effects.
+- Linearization points.
+- The sequential specification.
+- Real-time constraints.
+
+### 7.2 Sequential consistency
+
+Sequential consistency requires that operations can be arranged into a total order preserving each participant's program order.
+
+It does not necessarily preserve real-time ordering between operations.
+
+Therefore:
+
+\[
+Linearizability\Rightarrow SequentialConsistency
+\]
+
+under the corresponding history model, but the reverse does not generally hold.
+
+### 7.3 Causal consistency
+
+Causal consistency requires causally related operations to be observed in an order consistent with their causal relationships.
+
+Concurrent operations may be observed in different orders by different participants, depending on the model.
+
+The proof must establish preservation of the causal relation.
+
+### 7.4 Eventual consistency
+
+Eventual consistency requires replicas to converge when updates stop and the required communication and recovery assumptions hold.
+
+A basic convergence property is:
+
+\[
+UpdatesStop
+\land
+CommunicationEventuallySucceeds
+\Rightarrow
+Eventually(ReplicaStatesEqual)
+\]
+
+The exact state equality condition must account for:
+
+- Conflict resolution.
+- Tombstones.
+- Version metadata.
+- Expiration.
+- Concurrent updates.
+- Replication rules.
+
+Eventual consistency does not imply that replicas agree at every instant.
+
+### 7.5 Strong eventual consistency
+
+Strong eventual consistency generally requires:
+
+1. Eventual delivery of updates.
+2. Deterministic convergence.
+3. Preservation of valid update semantics.
+
+The exact formal definition must be attached to the chosen replicated data type or consistency protocol.
+
+### 7.6 Session guarantees
+
+L0 should support client-session guarantees including:
+
+- Read-your-writes.
+- Monotonic reads.
+- Monotonic writes.
+- Writes-follow-reads.
+
+These guarantees may hold without global linearizability.
+
+### 7.7 Snapshot consistency
+
+Snapshot models must specify which versions of data a transaction or read observes.
+
+L0 should support verification of snapshot isolation and related models.
+
+It must not equate snapshot isolation with serializability.
+
+### 7.8 Consistency registry
+
+Each consistency model must define:
+
+```text
+ConsistencyProfile:
+    Identity
+    Version
+    HistoryModel
+    OperationSemantics
+    OrderingRequirements
+    VisibilityRequirements
+    FailureAssumptions
+    ConvergenceRequirements
+    ProgressRequirements
+    ValidationRules
+```
+
+A model name alone is insufficient.
+
+---
+
+## 8. Replication Semantics
+
+### 8.1 Replicas
+
+A replica is an independently maintained representation of some logical state.
+
+A replicated system may contain:
+
+\[
+R=\{r_1,r_2,\ldots,r_n\}
+\]
+
+Each replica has local state and a replication protocol.
+
+### 8.2 Replication operations
+
+The model must represent:
+
+- Update creation.
+- Update propagation.
+- Update receipt.
+- Update application.
+- Conflict detection.
+- Conflict resolution.
+- Snapshot transfer.
+- Log replication.
+- Replica recovery.
+- Replica removal.
+- Membership changes.
+
+### 8.3 Replication invariants
+
+Examples include:
+
+\[
+G(ReplicaVersion\leq CommittedVersion)
+\]
+
+and:
+
+\[
+G(CommittedUpdate\Rightarrow EventuallyReplicated)
+\]
+
+These formulas are illustrative. Actual obligations depend on the protocol.
+
+### 8.4 Replication logs
+
+Replication logs must have explicit semantics for:
+
+- Ordering.
+- Durability.
+- Commit positions.
+- Replay.
+- Truncation.
+- Snapshot replacement.
+- Recovery.
+
+L0 must distinguish an update that has been locally written from one that has been durably committed according to the protocol.
+
+### 8.5 Conflict resolution
+
+Conflict resolution must be deterministic or explicitly modeled as nondeterministic.
+
+Supported strategies may include:
+
+- Last-writer-wins.
+- Version-vector-based resolution.
+- Application-defined merge.
+- CRDT merge.
+- Transactional conflict rejection.
+
+A resolution strategy must preserve the declared invariants.
+
+A deterministic merge function is not automatically correct merely because it always returns the same answer.
+
+---
+
+## 9. Distributed Transactions
+
+L0 must support formal verification of distributed transaction protocols.
+
+### 9.1 Transaction lifecycle
+
+A transaction may include:
+
+```text
+Created
+  -> Prepared
+  -> Committed
+  -> Applied
+```
+
+Alternative outcomes include:
+
+```text
+Aborted
+TimedOut
+Rejected
+InDoubt
+Recovered
+```
+
+The transaction model must define the relationship between these states.
+
+### 9.2 Two-phase commit
+
+L0 should support verification of two-phase commit.
+
+The model must represent:
+
+1. Coordinator state.
+2. Participant states.
+3. Prepare requests.
+4. Votes.
+5. Commit or abort decisions.
+6. Decision persistence.
+7. Decision delivery.
+8. Recovery behavior.
+
+Safety obligations include:
+
+- No participant commits after a valid abort decision.
+- Participants do not make conflicting final decisions.
+- Commit requires the required prepared state and decision authority.
+
+Liveness must be analyzed separately.
+
+Two-phase commit may block when the coordinator fails at certain stages.
+
+The protocol must not be certified as nonblocking unless that property is actually established.
+
+### 9.3 Three-phase commit
+
+L0 may support three-phase commit and its assumptions.
+
+Its progress guarantees depend on timing and failure assumptions.
+
+A proof under bounded-delay and fail-stop assumptions cannot automatically transfer to a fully asynchronous network.
+
+### 9.4 Distributed serializability
+
+L0 must verify whether distributed transaction histories are equivalent to permitted serial executions.
+
+The analysis must account for:
+
+- Read-write dependencies.
+- Write-write dependencies.
+- Transaction aborts.
+- Commit order.
+- Replication.
+- Isolation levels.
+- Recovery.
+
+### 9.5 Exactly-once processing
+
+Exactly-once claims require particular care.
+
+L0 must distinguish:
+
+- Exactly-once message delivery.
+- At-least-once delivery.
+- At-most-once delivery.
+- Exactly-once logical effects.
+
+A network generally cannot establish exactly-once application effects merely through message delivery guarantees.
+
+Exactly-once logical processing usually requires additional mechanisms such as:
+
+- Idempotency keys.
+- Durable deduplication.
+- Transactional state updates.
+- Atomic commit of result and processing metadata.
+- Recovery-safe replay.
+
+The proof must establish the actual end-to-end guarantee.
+
+---
+
+## 10. Consensus Verification
+
+Consensus is a central distributed systems problem and must receive dedicated formal support.
+
+### 10.1 Consensus problem
+
+A consensus protocol attempts to cause participants to agree on a value.
+
+A consensus specification must define:
+
+- Participants.
+- Proposed values.
+- Decision events.
+- Failure model.
+- Communication model.
+- Membership.
+- Safety requirements.
+- Liveness requirements.
+
+### 10.2 Agreement
+
+No two correct participants decide different values.
+
+\[
+G(\forall i,j:
+Decided(i,v_i)\land Decided(j,v_j)
+\Rightarrow v_i=v_j)
+\]
+
+### 10.3 Validity
+
+A decided value must satisfy the protocol's validity rule.
+
+For a simple consensus formulation:
+
+\[
+Decided(v)\Rightarrow Proposed(v)
+\]
+
+Other consensus specifications may use stronger or different validity conditions.
+
+### 10.4 Integrity
+
+A participant must not decide more than once.
+
+The exact formulation must reflect the protocol's decision semantics.
+
+### 10.5 Termination
+
+Every correct participant eventually decides under the declared liveness assumptions.
+
+\[
+G(Correct(i)\Rightarrow F(Decided(i)))
+\]
+
+This property must be separated from safety.
+
+A protocol may preserve agreement while failing to terminate.
+
+### 10.6 Quorums
+
+Quorum systems must have formally defined membership and intersection properties.
+
+For example, a majority quorum system over \(N\) participants may use:
+
+\[
+q=\left\lfloor\frac{N}{2}\right\rfloor+1
+\]
+
+Two majorities intersect.
+
+But the mere existence of a quorum intersection does not prove a consensus protocol correct.
+
+L0 must also verify the protocol's voting, term, epoch, and persistence rules.
+
+### 10.7 Leader election
+
+Leader-election verification must establish:
+
+- At most one valid leader under the specified epoch or term semantics.
+- Eventual leader availability under the declared assumptions, if required.
+- Safe transitions between leaders.
+- Correct handling of stale messages.
+- Recovery behavior.
+- Membership changes.
+
+A leader that is merely suspected to have failed must not automatically be treated as definitively dead.
+
+### 10.8 Consensus impossibility boundaries
+
+L0 must represent the assumptions under which consensus is being analyzed.
+
+In particular, the asynchronous crash-failure consensus impossibility result must be respected: deterministic consensus cannot guarantee termination in every fully asynchronous execution with even one crash failure in the general model.
+
+A protocol may still provide:
+
+- Safety without unconditional termination.
+- Termination under synchrony assumptions.
+- Randomized termination under a probabilistic model.
+- Progress under an appropriate failure detector.
+
+L0 must not present a conditional liveness theorem as an unconditional result.
+
+---
+
+## 11. Distributed Time and Clocks
+
+### 11.1 Physical time
+
+Distributed nodes may have different local clocks.
+
+A clock model must specify:
+
+\[
+C_i(t)
+\]
+
+for each node \(i\), with assumptions about drift and synchronization error.
+
+### 11.2 Clock uncertainty
+
+A timestamp may represent an interval rather than an exact global instant.
+
+L0 must support:
+
+\[
+t\in[t_{\min},t_{\max}]
+\]
+
+when clock uncertainty is relevant.
+
+### 11.3 Logical time
+
+Logical clocks provide ordering information without claiming exact physical time.
+
+L0 must support:
+
+- Lamport clocks.
+- Vector clocks.
+- Version vectors.
+- Hybrid logical clocks.
+- Protocol-specific logical timestamps.
+
+### 11.4 Leases
+
+Lease-based protocols require proof obligations involving clock assumptions.
+
+A lease proof must account for:
+
+- Clock drift.
+- Maximum clock skew.
+- Lease expiration.
+- Renewal.
+- Message delay.
+- Process pauses.
+- Failure and recovery.
+
+A lease cannot be certified using an idealized clock unless the real clock implementation is shown to satisfy the necessary assumptions.
+
+---
+
+## 12. Distributed Failure Recovery
+
+L0 must model recovery as a formal transition process.
+
+### 12.1 Persistent state
+
+The model must distinguish:
+
+- Volatile memory.
+- Durable storage.
+- Replicated durable state.
+- Write-ahead logs.
+- Snapshots.
+- Recovery metadata.
+
+### 12.2 Crash points
+
+The verifier must support interruption between relevant operations.
+
+Examples:
+
+- Before a write.
+- During a write.
+- After a write but before acknowledgment.
+- After commit but before response.
+- During log replication.
+- During snapshot installation.
+- During recovery.
+
+A bounded crash-point analysis can be useful, but its scope must be explicit.
+
+### 12.3 Recovery correctness
+
+Recovery must establish:
+
+- No forbidden committed update is lost.
+- No aborted update becomes visible as committed.
+- Replayed operations preserve required invariants.
+- Duplicate messages do not produce unintended duplicate effects.
+- Reconstructed state satisfies the protocol invariant.
+
+### 12.4 Crash consistency
+
+For storage systems, L0 must model persistence ordering and atomicity.
+
+The specification must identify:
+
+- Atomic write granularity.
+- Persistence barriers.
+- Flush operations.
+- Torn-write possibilities.
+- Ordering guarantees.
+- Recovery semantics.
+
+A memory write is not automatically durable.
+
+---
+
+## 13. Distributed Security Verification
+
+Distributed systems introduce explicit trust boundaries.
+
+L0 must support verification of:
+
+### 13.1 Authentication
+
+A participant's identity must be established according to the declared authentication model.
+
+### 13.2 Authorization
+
+Operations must be permitted only when the relevant authority and policy conditions hold.
+
+### 13.3 Message integrity
+
+Messages must not be accepted as authentic when their integrity checks fail.
+
+### 13.4 Replay protection
+
+The protocol must define how stale or duplicated messages are identified and rejected or safely processed.
+
+### 13.5 Confidentiality
+
+Sensitive information must not be disclosed to unauthorized participants.
+
+### 13.6 Byzantine behavior
+
+Adversarial participants must be modeled explicitly.
+
+The proof must identify the maximum adversarial control permitted by the threat model.
+
+### 13.7 Trust-boundary correspondence
+
+A protocol-level proof does not automatically establish that its cryptographic implementation is secure.
+
+The cryptographic assumptions, key management, serialization, transport, and implementation boundaries must be included in the verification model or declared as external assumptions.
+
+---
+
+## 14. Distributed Liveness and Fairness
+
+FOUNDATION-028 defines general liveness and fairness semantics.
+
+FOUNDATION-030 applies them to distributed systems.
+
+The model must distinguish:
+
+- Network fairness.
+- Message-delivery fairness.
+- Scheduler fairness.
+- Participant fairness.
+- Leader availability.
+- Storage availability.
+- Recovery fairness.
+
+### 14.1 Eventual delivery
+
+A channel may guarantee that every valid message is eventually delivered, provided the relevant assumptions hold.
+
+This is a liveness assumption, not a safety property.
+
+### 14.2 Eventual synchrony
+
+An eventually synchronous model permits arbitrary delays initially, followed by a period in which timing bounds hold.
+
+L0 must model the transition into the synchronous period and the assumptions that guarantee it occurs.
+
+### 14.3 Eventual leadership
+
+A leader-election protocol may guarantee that eventually one stable leader remains available.
+
+This property must be proven under the selected failure detector and network model.
+
+### 14.4 Progress under partition
+
+A partitioned system may preserve safety while sacrificing availability or progress.
+
+The result must identify which participants can continue operating and which operations become blocked or rejected.
+
+### 14.5 Fair message processing
+
+A node that continuously receives eligible messages may be required to process them eventually.
+
+The exact fairness condition must distinguish delivery from application processing.
+
+A message sitting indefinitely in an application queue may satisfy network delivery while violating service liveness.
+
+---
+
+## 15. CAP-Related Verification
+
+L0 must support formal reasoning about the trade-offs between consistency and availability during network partitions.
+
+The model must define:
+
+- The consistency guarantee.
+- The availability guarantee.
+- The partition condition.
+- The operation set.
+- The failure assumptions.
+- The participant scope.
+
+CAP-related conclusions must not be reduced to simplistic labels.
+
+A system may provide different guarantees for different operations or under different failure conditions.
+
+For example:
+
+- Reads may be served locally while writes are rejected.
+- Writes may be accepted but temporarily unavailable to remote readers.
+- Some partitions may permit operations while others cannot.
+- A system may provide weaker consistency during degraded operation.
+
+L0 must verify the actual behavior rather than classify an entire product with one undifferentiated label.
+
+The relevant impossibility boundary must be stated in terms of the formal model and its assumptions.
+
+---
+
+## 16. State-Space Exploration and Reduction
+
+Distributed systems can have enormous state spaces.
+
+L0 must support:
+
+### 16.1 Message abstraction
+
+Messages with equivalent behavior may be represented symbolically where the abstraction preserves the property being checked.
+
+### 16.2 Symmetry reduction
+
+Equivalent nodes may be canonicalized when identity does not affect the property.
+
+### 16.3 Partial-order reduction
+
+Independent local events may be reordered or represented through reduced execution classes when the relevant behavior is preserved.
+
+### 16.4 Message-count bounds
+
+Exploration may bound:
+
+- Number of messages.
+- Queue capacity.
+- Retry count.
+- Node count.
+- Crash count.
+- Recovery cycles.
+- Protocol rounds.
+
+### 16.5 Parameterized verification
+
+Some protocols are intended to work for arbitrary participant counts.
+
+L0 should support parameterized reasoning where possible.
+
+A proof for three nodes is not automatically a proof for every node count.
+
+### 16.6 Inductive and compositional methods
+
+For unbounded systems, L0 may use:
+
+- Inductive invariants.
+- Parameterized invariants.
+- Cutoff arguments.
+- Simulation relations.
+- Compositional proofs.
+- Well-founded ranking functions.
+- Temporal induction.
+
+Every method must establish its relationship to the original unbounded model.
+
+---
+
+## 17. Verification Techniques
+
+L0 should support several complementary methods.
+
+### 17.1 Explicit-state model checking
+
+Explore distributed state machines and communication states directly.
+
+### 17.2 Symbolic model checking
+
+Represent sets of distributed states symbolically and evaluate temporal properties.
+
+### 17.3 SAT/SMT-based protocol verification
+
+Encode bounded protocol executions, failure events, and message constraints into formal constraints.
+
+### 17.4 Inductive invariant verification
+
+Prove distributed safety invariants over all reachable configurations.
+
+### 17.5 Temporal verification
+
+Verify agreement, eventual delivery, termination, recovery, and convergence properties.
+
+### 17.6 Refinement checking
+
+Establish that an implementation conforms to an abstract protocol specification.
+
+### 17.7 History-based verification
+
+Analyze operation histories for linearizability, sequential consistency, and serializability.
+
+### 17.8 Fault injection
+
+Generate controlled failure scenarios and compare observed behavior against the formal model.
+
+Fault injection is useful evidence for discovery, but finite testing does not replace an unbounded proof.
+
+---
+
+## 18. Counterexample Requirements
+
+Every confirmed distributed violation must include enough evidence to reconstruct or independently validate the behavior.
+
+A generic distributed counterexample should contain:
+
+```text
+DistributedCounterexample:
+    TargetIdentity
+    SemanticModel
+    NodeSet
+    InitialConfiguration
+    LocalEventTraces
+    MessageEvents
+    ChannelBehavior
+    FailureEvents
+    CausalRelations
+    ClockInformation
+    ConsistencyModel
+    ViolatedProperty
+    AssumptionStatus
+    ResourceTrace
+```
+
+Examples include:
+
+**Consensus violation:** Two correct participants decide different values.
+
+**Linearizability violation:** No sequential history satisfies the operation history and real-time constraints.
+
+**Replication violation:** Replicas fail to converge under assumptions requiring convergence.
+
+**Recovery violation:** A committed update disappears after an allowed crash and recovery sequence.
+
+**Message-processing violation:** A valid accepted request is permanently ignored despite the specified fairness assumptions.
+
+**Security violation:** An unauthorized participant causes an accepted state transition.
+
+A counterexample must establish that its events are permitted by the declared network and failure models.
+
+---
+
+## 19. Proof Certificates
+
+All certified distributed-system conclusions must use the evidence infrastructure from FOUNDATION-019.
+
+A certificate must bind:
+
+- Target identity and revision.
+- Distributed semantic model.
+- Node and membership model.
+- Network assumptions.
+- Failure assumptions.
+- Clock model.
+- Consistency model.
+- Protocol specification.
+- Property identity.
+- Evidence payload.
+- Dependencies.
+- Resource accounting.
+- Checker version.
+
+### 19.1 Consensus certificate
+
+Must establish agreement, validity, integrity, and the declared termination property.
+
+Safety and liveness evidence must be distinguishable.
+
+### 19.2 Consistency certificate
+
+Must establish that the supplied histories or protocol executions satisfy the selected consistency model.
+
+### 19.3 Replication certificate
+
+Must establish the required replication, convergence, durability, or ordering invariants.
+
+### 19.4 Recovery certificate
+
+Must establish that every modeled recovery path preserves the declared persistent-state invariants.
+
+### 19.5 Transaction certificate
+
+Must establish the declared atomicity, isolation, commit, and recovery guarantees.
+
+### 19.6 Network-assumption certificate
+
+When network properties are essential to a proof, their source and validation status must be included.
+
+An unverified network assumption remains conditional.
+
+---
+
+## 20. Result Classification
+
+L0 must distinguish at least the following statuses.
+
+| Status | Meaning |
+|---|---|
+| `ProvenAgreement` | The declared agreement property is established. |
+| `ProvenConsensusSafety` | Consensus safety properties are established. |
+| `ProvenConsensusLiveness` | The declared consensus progress property is established under its assumptions. |
+| `ProvenLinearizable` | The distributed object satisfies the declared linearizability specification. |
+| `ProvenSequentiallyConsistent` | The analyzed history satisfies sequential consistency. |
+| `ProvenCausallyConsistent` | The declared causal consistency guarantee is established. |
+| `ProvenEventualConvergence` | Replicas converge under the declared assumptions. |
+| `ProvenSerializable` | The transaction history satisfies the declared serializability model. |
+| `ProvenCrashSafe` | The declared crash and recovery properties are established. |
+| `ProvenPartitionBehavior` | The specified behavior under partition is established. |
+| `ProvenMessageIntegrity` | The declared message integrity property is established. |
+| `ConsistencyViolation` | A valid consistency violation is established. |
+| `ConsensusViolation` | A consensus safety violation is established. |
+| `RecoveryViolation` | A valid recovery failure is established. |
+| `ConditionalProof` | The result depends on declared assumptions. |
+| `BoundedVerified` | The result holds only within explicit exploration bounds. |
+| `CounterexampleFound` | A valid violating execution or history is established. |
+| `ResourceExhausted` | Analysis could not complete within its budget. |
+| `Unknown` | The property could neither be established nor disproven. |
+| `Unsupported` | The required semantics or analysis method is unavailable. |
+| `InvalidModel` | The model or its assumptions are invalid for the requested claim. |
+
+Safety and liveness must be reported independently.
+
+A protocol may be proven safe but have unresolved liveness.
+
+---
+
+## 21. Resource Accounting
+
+Distributed verification must account for:
+
+- Number of nodes.
+- Number of channels.
+- Number of messages.
+- Message size.
+- Queue capacity.
+- Protocol rounds.
+- Failure combinations.
+- Recovery paths.
+- Clock states.
+- Membership configurations.
+- Replication log size.
+- Consistency constraints.
+- State-space size.
+- Certificate generation and checking.
+
+FOUNDATION-006's resource vector remains authoritative:
+
+\[
+\mathcal R(n)=(T,S,W,D,C,P)
+\]
+
+For distributed verification, communication cost \(C\) is especially important.
+
+L0 must distinguish:
+
+- Network communication cost.
+- Local computation cost.
+- Storage cost.
+- Replication overhead.
+- Verification exploration cost.
+- Proof-generation cost.
+- Proof-checking cost.
+
+A protocol with low local computation cost may still require excessive communication or storage.
+
+---
+
+## 22. Integration with Other Foundations
+
+### FOUNDATION-017: State-Space Exploration
+
+Provides transition-system exploration and temporal analysis.
+
+FOUNDATION-030 extends the model to independent participants, messages, network state, and distributed failures.
+
+### FOUNDATION-019: Proof Certificates
+
+Provides independently checkable evidence for consistency, consensus, replication, and recovery claims.
+
+### FOUNDATION-021: Model Adequacy
+
+Ensures that distributed abstractions correspond to the actual implementation and environmental assumptions.
+
+### FOUNDATION-022: Multi-Level Verification
+
+Supports verification across protocol, service, node, storage, network, and hardware levels.
+
+### FOUNDATION-024: Operational Semantics
+
+Provides the underlying execution semantics for each participant and the composed distributed system.
+
+### FOUNDATION-027: Contracts and Compositional Correctness
+
+Provides component contracts and assume-guarantee reasoning.
+
+### FOUNDATION-028: Liveness and Fairness
+
+Defines the temporal guarantees needed to establish eventual delivery, recovery, and protocol progress.
+
+### FOUNDATION-029: Concurrency Semantics
+
+Provides shared-memory concurrency semantics within individual nodes.
+
+FOUNDATION-030 adds communication and ordering across independent nodes.
+
+---
+
+## 23. `collect` Integration
+
+The `collect` facility must support distributed-system discovery.
+
+Examples:
+
+```text
+collect consensus_safety_violations
+    in protocol P
+```
+
+```text
+collect message_loss_paths
+    where a committed operation is not recovered
+    in service S
+```
+
+```text
+collect histories
+    that violate linearizability
+    for replicated object O
+```
+
+```text
+collect partition_scenarios
+    where safety or availability guarantees fail
+    in system D
+```
+
+```text
+collect recovery_paths
+    where committed state is lost
+    in storage system X
+```
+
+```text
+collect causal_ordering_violations
+    across all replicas
+    in database R
+```
+
+Each collection must disclose:
+
+- Target and revision.
+- Network and failure model.
+- Consistency model.
+- Predicate.
+- Exploration bounds.
+- Analysis technique.
+- Completeness status.
+- Discovered evidence.
+- Unresolved scenarios.
+
+An empty result is not proof of absence unless the collection procedure is complete for the declared scope.
+
+---
+
+## 24. Formal Design Invariants
+
+**030-I1: Independent Node State**
+
+Every node must have explicitly modeled local state and transition semantics.
+
+**030-I2: Explicit Network Behavior**
+
+Message delivery, delay, loss, duplication, and reordering must be determined by the declared network model.
+
+**030-I3: No Global Clock Assumption**
+
+A distributed system must not be assigned a globally consistent physical clock without an explicit clock model and justification.
+
+**030-I4: Causal Ordering**
+
+Causal relationships must be represented independently of arbitrary timestamp ordering.
+
+**030-I5: Explicit Failure Model**
+
+Crash, recovery, omission, Byzantine, and partition behavior must remain distinct.
+
+**030-I6: Consistency Model Authority**
+
+Every consistency claim must identify its formal consistency profile.
+
+**030-I7: Safety-Liveness Separation**
+
+Consensus safety, transaction safety, and consistency safety must be reported independently from liveness.
+
+**030-I8: No Implicit Exactly-Once Guarantee**
+
+Message delivery must not be equated with exactly-once logical processing.
+
+**030-I9: Recovery Preservation**
+
+Recovery must preserve the declared durable-state and protocol invariants.
+
+**030-I10: Assumption Accountability**
+
+Unverified network, clock, and failure assumptions must remain visible and conditional.
+
+**030-I11: Distributed Correspondence**
+
+A verified distributed model must be adequately related to the real target and its communication environment.
+
+**030-I12: Independent Evidence**
+
+Certified distributed conclusions require independently checked evidence.
+
+---
+
+## 25. Research and Implementation Milestones
+
+**Milestone 1: Distributed state model**
+
+Define nodes, local state machines, global configurations, and message channels.
+
+**Milestone 2: Message-passing semantics**
+
+Implement send, delivery, receive, processing, acknowledgment, loss, duplication, and reordering.
+
+**Milestone 3: Distributed event ordering**
+
+Implement local order, send-receive order, happens-before, Lamport clocks, and vector clocks.
+
+**Milestone 4: Failure models**
+
+Support crash-stop, crash-recovery, omission, network partitions, and explicit Byzantine adversaries.
+
+**Milestone 5: Consistency verification**
+
+Support sequential consistency, linearizability, causal consistency, and eventual convergence.
+
+**Milestone 6: Replication and recovery**
+
+Verify replication logs, durable state, recovery, conflict resolution, and replica convergence.
+
+**Milestone 7: Distributed transactions**
+
+Support two-phase commit, serializability, crash recovery, and exactly-once logical-effect verification.
+
+**Milestone 8: Consensus verification**
+
+Support agreement, validity, integrity, quorum safety, leader election, and conditional liveness.
+
+**Milestone 9: Security verification**
+
+Model authentication, authorization, replay protection, Byzantine behavior, and distributed trust boundaries.
+
+**Milestone 10: Parameterized distributed verification**
+
+Develop methods for proving protocol properties beyond a fixed node count.
+
+---
+
+## 26. Final Governing Principle
+
+A distributed system is not a single machine with a delayed memory bus.
+
+It is a collection of independently evolving participants whose knowledge and behavior are connected through communication channels with explicit semantics.
+
+Its correctness depends on:
+
+- Local execution.
+- Message-passing behavior.
+- Causal ordering.
+- Network assumptions.
+- Failure semantics.
+- Consistency requirements.
+- Recovery behavior.
+- Security boundaries.
+- Progress guarantees.
+
+Therefore:
+
+\[
+\boxed{
+VerifiedDistributedSystem =
+\text{Local Semantics}
++
+\text{Message Semantics}
++
+\text{Failure Model}
++
+\text{Consistency Guarantees}
++
+\text{Checked Evidence}
+}
+\]
+
+L0 must establish that the system's possible distributed executions satisfy its declared safety and liveness properties.
+
+It must preserve the uncertainty inherent in asynchronous communication, distinguish assumptions from guarantees, and avoid treating a successful local operation as proof of a successful global operation.
+
+**No distributed system may be certified as consistent, fault-tolerant, recoverable, available, or correct without an explicit network model, failure model, consistency specification, and independently checked evidence.**
+
+# L0-FOUNDATION-031: Protocol Verification, State Machines, and Temporal Protocol Contracts
+
+**Status:** Research Specification  
+**Layer:** L0 Foundation  
+**Category:** Protocol Semantics and Verification  
+**Dependencies:** FOUNDATION-001 through FOUNDATION-030, particularly 017, 019, 021, 022, 024, 027, 028, 029, and 030.
+
+---
+
+## 1. Purpose
+
+This specification defines L0's architecture for modeling, analyzing, verifying, and certifying protocols.
+
+A protocol defines the legal interactions between entities over time. It constrains which actions may occur, in what order, under which conditions, and with what consequences.
+
+Protocols appear in many forms:
+
+- Network communication protocols.
+- Authentication and authorization procedures.
+- Cryptographic handshakes.
+- Operating-system interfaces.
+- Stateful APIs.
+- Database transaction protocols.
+- Distributed coordination procedures.
+- Hardware communication interfaces.
+- Resource acquisition and release procedures.
+- Application-level workflows.
+- Multi-party negotiation and agreement procedures.
+
+L0 must support verification of both simple and highly complex protocols.
+
+The central goal is to establish whether an implementation's observable behavior satisfies a formally specified interaction contract.
+
+### 1.1 Core requirements
+
+L0 must be able to:
+
+1. Represent protocols as formal state-transition systems.
+2. Specify legal and illegal transitions.
+3. Define preconditions and postconditions for protocol actions.
+4. Express temporal properties over protocol executions.
+5. Verify safety, progress, liveness, and termination properties.
+6. Detect invalid state transitions and illegal interaction sequences.
+7. Verify message structure and semantic validity.
+8. Model multiple interacting participants.
+9. Verify protocol composition.
+10. Analyze adversarial inputs and unexpected participant behavior.
+11. Verify protocol refinement and implementation conformance.
+12. Produce independently checkable proof certificates and counterexamples.
+13. Track assumptions, environmental constraints, and verification limitations.
+14. Support protocol discovery through `collect` without treating discovered candidates as verified conclusions.
+
+A protocol is not considered correct merely because its individual operations are correct. Their ordering and interaction must also be correct.
+
+---
+
+## 2. Fundamental Protocol Model
+
+L0 represents a protocol as:
+
+\[
+\mathcal P =
+(I,S,E,A,\delta,\lambda,\Phi,\Gamma,\mathcal R,V)
+\]
+
+Where:
+
+| Symbol | Meaning |
+|---|---|
+| \(I\) | Protocol identity and version |
+| \(S\) | Protocol states |
+| \(E\) | Events and observations |
+| \(A\) | Actions available to participants |
+| \(\delta\) | State-transition relation |
+| \(\lambda\) | Transition labels and event semantics |
+| \(\Phi\) | Protocol properties and temporal contracts |
+| \(\Gamma\) | Assumptions and environmental constraints |
+| \(\mathcal R\) | Resource semantics |
+| \(V\) | Model and specification version |
+
+A protocol execution is a sequence of state transitions:
+
+\[
+s_0\xrightarrow{e_1}s_1
+\xrightarrow{e_2}s_2
+\cdots
+\]
+
+For finite executions:
+
+\[
+\tau=s_0,e_1,s_1,\ldots,e_n,s_n
+\]
+
+For infinite executions:
+
+\[
+\tau=s_0,e_1,s_1,e_2,s_2,\ldots
+\]
+
+The execution model must distinguish finite completion from an execution that has merely stopped being explored.
+
+### 2.1 Initial states
+
+A protocol may have one or multiple valid initial states.
+
+\[
+Init(s)\subseteq S
+\]
+
+The model must explicitly define:
+
+- Initial participant roles.
+- Initial communication conditions.
+- Initial resource ownership.
+- Initial authentication state.
+- Initial session or transaction state.
+- Initial environmental assumptions.
+- Whether the protocol can be resumed from persistent state.
+
+No implementation state may be assumed valid merely because it is the first state observed during analysis.
+
+### 2.2 Transition relation
+
+The transition relation is:
+
+\[
+\delta\subseteq S\times A\times E\times S
+\]
+
+A transition:
+
+\[
+s\xrightarrow{a/e}s'
+\]
+
+means action \(a\), producing or associated with event \(e\), can transform state \(s\) into state \(s'\).
+
+Transitions may be:
+
+- Deterministic.
+- Nondeterministic.
+- Environment-controlled.
+- Participant-controlled.
+- Scheduler-controlled.
+- Adversary-controlled.
+- Probabilistic, when explicitly modeled.
+
+Nondeterminism must not be silently interpreted as randomness.
+
+### 2.3 Enabled actions
+
+The enabled-action set is:
+
+\[
+Enabled(s)=\{a\mid \exists e,s'.\ s\xrightarrow{a/e}s'\}
+\]
+
+An action not in this set is not a legal transition under the current protocol state.
+
+L0 must distinguish:
+
+- Illegal actions.
+- Disabled actions.
+- Temporarily unavailable actions.
+- Actions blocked by environmental conditions.
+- Actions whose enabling conditions are unknown.
+
+An unavailable action is not automatically a protocol violation. Its significance depends on the contract.
+
+---
+
+## 3. Protocol Participants and Roles
+
+Protocols frequently involve multiple participants with different permissions and responsibilities.
+
+Define a participant:
+
+\[
+p=(ID,Role,State,Authority,Capabilities,Environment)
+\]
+
+Where:
+
+- `ID` identifies the participant within the modeled scope.
+- `Role` defines its protocol responsibilities.
+- `State` represents its local protocol state.
+- `Authority` defines permitted operations.
+- `Capabilities` represent available resources and permissions.
+- `Environment` represents its interaction boundary.
+
+Examples of roles include:
+
+- Client.
+- Server.
+- Initiator.
+- Responder.
+- Coordinator.
+- Replica.
+- Leader.
+- Follower.
+- Authenticator.
+- Resource owner.
+- Observer.
+
+Roles are semantic entities, not merely names attached to program variables.
+
+### 3.1 Local and global protocol state
+
+For a multi-participant protocol:
+
+\[
+S_{global}=
+S_1\times S_2\times\cdots\times S_n\times S_{environment}
+\]
+
+The global state must preserve the distinction between:
+
+- A participant's local knowledge.
+- Information received from other participants.
+- Information available to the environment.
+- Facts known only to the verifier.
+
+The verifier's knowledge must never be confused with a participant's knowledge.
+
+### 3.2 Role constraints
+
+A role contract may specify:
+
+\[
+RoleContract(p)=
+(Pre,AllowedActions,Post,Effects,Obligations)
+\]
+
+For example, a server may be required to authenticate a client before granting access to protected operations.
+
+The server's contract and the client's contract must be checked separately, then composed.
+
+A participant cannot be credited with satisfying a requirement merely because another participant performs the corresponding action.
+
+---
+
+## 4. Protocol State Machines
+
+L0 must support several state-machine representations.
+
+### 4.1 Finite-state machines
+
+A finite-state protocol is represented as:
+
+\[
+FSM=(S,\Sigma,\delta,S_0,F)
+\]
+
+Where:
+
+- \(S\) is a finite state set.
+- \(\Sigma\) is an event alphabet.
+- \(\delta\) is the transition relation.
+- \(S_0\) is the initial-state set.
+- \(F\) is an optional set of accepting or terminal states.
+
+A protocol may have multiple successful terminal states.
+
+For example, a connection protocol may terminate through:
+
+- Successful connection.
+- Explicit rejection.
+- Graceful cancellation.
+- Negotiated shutdown.
+
+These outcomes must not be collapsed into a single generic terminal state.
+
+### 4.2 Extended finite-state machines
+
+Many real protocols require variables and guarded transitions.
+
+L0 therefore supports extended finite-state machines:
+
+\[
+EFSM=(S,X,\Sigma,G,U,\delta)
+\]
+
+Where:
+
+- \(S\) is the control-state set.
+- \(X\) is the protocol variable environment.
+- \(\Sigma\) is the event alphabet.
+- \(G\) is the guard language.
+- \(U\) is the update language.
+- \(\delta\) is the guarded transition relation.
+
+A transition may be represented as:
+
+\[
+(s,x)\xrightarrow{a[g]/u}(s',x')
+\]
+
+The transition is enabled only when guard \(g\) holds.
+
+The update \(u\) determines the resulting variable state.
+
+Example:
+
+```text
+State: AUTHENTICATING
+
+Event: AUTH_RESPONSE(response)
+
+Guard:
+    session.active
+    AND response.session_id == session.id
+    AND response.nonce == session.expected_nonce
+
+Update:
+    session.authenticated := verify(response)
+```
+
+The example is a structural illustration, not a cryptographic security proof.
+
+### 4.3 Hierarchical state machines
+
+L0 must support:
+
+- Nested states.
+- Composite states.
+- Orthogonal regions.
+- Entry and exit actions.
+- History states.
+- State invariants.
+- Submachine references.
+
+Hierarchy must have explicit semantics.
+
+A composite state cannot be treated as equivalent to its children without a defined relationship between their transitions, entry conditions, exit conditions, and invariants.
+
+### 4.4 Parameterized state machines
+
+Protocols may have unbounded or parameterized quantities:
+
+- Number of participants.
+- Number of messages.
+- Session identifiers.
+- Resource counts.
+- Queue lengths.
+- Transaction identifiers.
+
+L0 must support symbolic parameters and distinguish finite instantiations from parameterized proofs.
+
+A proof for three participants does not establish correctness for every number of participants.
+
+---
+
+## 5. Protocol Transition Contracts
+
+Every protocol transition may carry a formal contract.
+
+Define:
+
+\[
+T=(ID,Pre,Guard,Action,Post,Effects,Frame,Failure,Cost)
+\]
+
+Where:
+
+- `ID`: transition identity.
+- `Pre`: required preconditions.
+- `Guard`: state-dependent enabling condition.
+- `Action`: operation performed.
+- `Post`: required resulting conditions.
+- `Effects`: observable and internal effects.
+- `Frame`: state that must remain unchanged.
+- `Failure`: permitted failure outcomes.
+- `Cost`: resource behavior.
+
+A transition is valid only when its preconditions hold and its resulting state satisfies the postcondition.
+
+\[
+\{Pre\}\ Action\ \{Post\}
+\]
+
+This contract must also identify exceptional outcomes and machine faults where relevant.
+
+### 5.1 Transition atomicity
+
+L0 must not assume every protocol action is atomic.
+
+A logical action may consist of:
+
+1. Checking a precondition.
+2. Reading state.
+3. Performing an operation.
+4. Updating state.
+5. Sending or receiving a message.
+6. Persisting information.
+7. Acknowledging completion.
+
+These steps may be independently observable and may fail at different points.
+
+The model must identify the actual atomicity boundary.
+
+This is particularly important for:
+
+- Concurrent state changes.
+- Database transactions.
+- Network sends.
+- Persistent storage updates.
+- Resource acquisition.
+- Authentication and authorization checks.
+
+### 5.2 Frame conditions
+
+A transition must specify which state components it can modify.
+
+\[
+Frame(T,\sigma,\sigma')
+\]
+
+A valid transition must preserve every component outside its permitted modification footprint.
+
+This integrates with FOUNDATION-026 and FOUNDATION-027.
+
+### 5.3 Invalid transitions
+
+L0 must classify invalid transitions rather than reporting every unexpected event as the same defect.
+
+Possible categories:
+
+- Illegal action for current state.
+- Invalid transition guard.
+- Missing required prerequisite.
+- Repeated one-time operation.
+- Invalid participant role.
+- Invalid message sequence.
+- Expired session or transaction.
+- Unauthorized transition.
+- State corruption.
+- Unmodeled event.
+- Environment-dependent transition.
+
+The resulting evidence must identify the state, action, violated condition, and relevant execution prefix.
+
+---
+
+## 6. Protocol Message Schemas and Validation
+
+Protocols often exchange structured messages.
+
+A message schema is:
+
+\[
+M=(ID,Fields,Types,Constraints,Encoding,Version,Security)
+\]
+
+It specifies:
+
+- Required fields.
+- Optional fields.
+- Field types.
+- Valid ranges.
+- Semantic constraints.
+- Encoding rules.
+- Version compatibility.
+- Authentication and integrity requirements.
+
+### 6.1 Structural validity
+
+A message is structurally valid when it conforms to its declared representation.
+
+\[
+ValidStructure(m,M)
+\]
+
+This includes:
+
+- Required field presence.
+- Type correctness.
+- Length constraints.
+- Encoding validity.
+- Allowed field combinations.
+- Correct serialization structure.
+
+### 6.2 Semantic validity
+
+Structural validity is insufficient.
+
+A message may be correctly encoded but semantically invalid.
+
+Examples:
+
+- A response references an unknown transaction.
+- A message uses an expired nonce.
+- A payment amount violates a transaction constraint.
+- A command is valid but illegal in the current state.
+- A response contains an identifier belonging to another session.
+
+Define:
+
+\[
+ValidMessage(m,s,p)=
+ValidStructure(m,M)
+\land ValidSemantics(m,s,p)
+\]
+
+### 6.3 Parsing and interpretation
+
+L0 must distinguish:
+
+1. Raw bytes.
+2. Decoded representation.
+3. Parsed message.
+4. Validated message.
+5. Semantically accepted protocol action.
+
+Each transformation requires explicit semantics and provenance.
+
+Malformed messages must not silently become valid messages through permissive parsing.
+
+### 6.4 Validation boundary
+
+A protocol implementation must establish where validation occurs.
+
+L0 should detect cases where:
+
+- Validation happens after a dangerous operation.
+- Different components interpret the same message differently.
+- A field is validated but later overwritten.
+- Validation checks one representation while execution uses another.
+- Length or type assumptions are violated across interfaces.
+
+This includes parser differentials and inconsistent canonicalization.
+
+---
+
+## 7. Protocol Invariants
+
+A protocol invariant is a predicate that must hold across every state in its declared scope.
+
+\[
+Inv:S\rightarrow Bool
+\]
+
+For an invariant to be inductive:
+
+**Initialization:**
+
+\[
+\forall s\in Init,\ Inv(s)
+\]
+
+**Preservation:**
+
+\[
+Inv(s)\land s\rightarrow s'
+\implies Inv(s')
+\]
+
+The invariant must be checked against all modeled transitions, including failure and recovery transitions.
+
+### 7.1 Invariant categories
+
+L0 must support:
+
+- State invariants.
+- Role invariants.
+- Message invariants.
+- Session invariants.
+- Authentication invariants.
+- Authorization invariants.
+- Transaction invariants.
+- Resource invariants.
+- Ordering invariants.
+- Ownership invariants.
+- Consistency invariants.
+- Security invariants.
+- Recovery invariants.
+- Cross-participant invariants.
+
+### 7.2 Examples
+
+An authentication protocol may require:
+
+\[
+ProtectedOperation(p)\implies Authenticated(p)
+\]
+
+A transaction protocol may require:
+
+\[
+Committed(t)\implies Prepared(t)
+\]
+
+A resource protocol may require:
+
+\[
+Released(r)\implies PreviouslyAcquired(r)
+\]
+
+A session protocol may require:
+
+\[
+Closed(s)\implies \neg AcceptNewOperations(s)
+\]
+
+Each property must be interpreted according to the protocol's exact semantics.
+
+For example, a transaction protocol may permit recovery to reconstruct a committed state after a crash. Its invariant must account for that recovery behavior.
+
+### 7.3 Global invariants
+
+A global invariant may involve multiple participants:
+
+\[
+Inv(s_1,s_2,\ldots,s_n)
+\]
+
+Examples include:
+
+- No two participants simultaneously hold exclusive ownership.
+- A transaction has at most one authoritative commit decision.
+- A resource cannot be released by a participant that does not own it.
+- A message cannot be processed twice when the contract requires deduplicated effects.
+
+Global invariants require a model that includes the relevant participants and interactions.
+
+---
+
+## 8. Temporal Protocol Contracts
+
+Protocol correctness is not limited to individual states.
+
+Some requirements concern what must happen over an execution.
+
+L0 must support temporal contracts over finite and infinite traces.
+
+### 8.1 Temporal contract structure
+
+Define:
+
+\[
+TC=(ID,Scope,Trigger,Condition,Outcome,Deadline,Assumptions)
+\]
+
+Where:
+
+- `Scope`: relevant participants and execution domain.
+- `Trigger`: event or condition activating the obligation.
+- `Condition`: required precondition.
+- `Outcome`: required behavior.
+- `Deadline`: optional time, step, or resource bound.
+- `Assumptions`: environmental and scheduling conditions.
+
+### 8.2 Safety properties
+
+A safety property states that something bad never happens.
+
+\[
+\Box \neg Bad
+\]
+
+Examples:
+
+- Protected operations never occur before authentication.
+- A transaction is never committed without satisfying its required conditions.
+- A participant never accepts an unauthorized transition.
+- A resource is never simultaneously owned by incompatible participants.
+- A message is never accepted under an invalid session identity.
+
+A safety violation must have a finite bad prefix that demonstrates the violation.
+
+### 8.3 Liveness properties
+
+A liveness property states that something good eventually happens.
+
+\[
+\Box(Request\rightarrow\Diamond Response)
+\]
+
+Examples:
+
+- Every valid request eventually receives a response.
+- Every accepted transaction eventually commits or aborts.
+- Every acquired resource is eventually released, under the declared conditions.
+- Every initiated handshake eventually succeeds or terminates with a defined failure.
+
+Liveness claims must identify the assumptions under which eventual progress is expected.
+
+### 8.4 Response and precedence contracts
+
+L0 must support common temporal patterns.
+
+**Response:**
+
+\[
+\Box(A\rightarrow\Diamond B)
+\]
+
+Whenever \(A\) occurs, \(B\) eventually occurs.
+
+**Precedence:**
+
+\[
+\neg B\ \mathcal U\ A
+\]
+
+A required event \(A\) must occur before \(B\), according to the selected temporal semantics.
+
+**Bounded response:**
+
+\[
+\Box(A\rightarrow\Diamond_{\leq k}B)
+\]
+
+Every occurrence of \(A\) must be followed by \(B\) within \(k\) modeled steps.
+
+**Mutual exclusion:**
+
+\[
+\Box\neg(A\land B)
+\]
+
+**Persistence:**
+
+\[
+\Box(A\rightarrow\Box B)
+\]
+
+The exact interpretation of bounded operators must identify whether the bound measures transitions, logical rounds, physical time, or another declared unit.
+
+### 8.5 Finite-trace and infinite-trace semantics
+
+L0 must not silently apply infinite-trace temporal semantics to finite executions.
+
+It must distinguish:
+
+- A property satisfied by a completed finite trace.
+- A property violated by a finite prefix.
+- A property whose truth depends on future events.
+- A property requiring infinite execution reasoning.
+- A property that remains unknown because exploration stopped.
+
+End-of-trace behavior must be explicit.
+
+### 8.6 Temporal logic profiles
+
+The architecture should support multiple temporal languages:
+
+- LTL.
+- CTL.
+- CTL*.
+- Past-time temporal logic.
+- Metric temporal logic.
+- Timed automata properties.
+- Custom domain-specific temporal contracts.
+
+These languages must remain distinct in their semantics and expressive power.
+
+A property written in one profile cannot be translated into another without an established semantic-preservation argument.
+
+---
+
+## 9. Progress, Deadlock, and Fairness
+
+Protocol verification must integrate with FOUNDATION-028.
+
+The following conditions are distinct:
+
+| Condition | Meaning |
+|---|---|
+| Deadlock | No required transition is available |
+| Livelock | Execution continues without satisfying required progress |
+| Starvation | A participant is indefinitely denied required progress |
+| Blocking | A participant cannot proceed until another condition occurs |
+| Timeout | A declared time or step limit is exceeded |
+| Nontermination | An execution continues indefinitely |
+| Abandonment | A participant ceases to fulfill its protocol obligations |
+
+A protocol may intentionally contain blocking behavior. That behavior is not necessarily incorrect.
+
+### 9.1 Fairness assumptions
+
+L0 must allow explicit fairness conditions:
+
+- Weak fairness.
+- Strong fairness.
+- Participant fairness.
+- Scheduler fairness.
+- Message-delivery fairness.
+- Resource-allocation fairness.
+- Environment fairness.
+
+Fairness assumptions must be attached to the specific transition or actor to which they apply.
+
+A proof that depends on eventual message delivery cannot certify liveness under an unrestricted message-loss model.
+
+### 9.2 Progress contracts
+
+A progress contract may specify:
+
+\[
+Trigger\implies Eventually(Progress)
+\]
+
+Or a bounded version:
+
+\[
+Trigger\implies ProgressWithin(k)
+\]
+
+The verification report must distinguish:
+
+- Unconditional progress.
+- Progress under fairness.
+- Progress under environmental assumptions.
+- Bounded progress.
+- Progress only under a particular participant strategy.
+
+---
+
+## 10. Session, Handshake, and Stateful API Verification
+
+L0 must provide reusable protocol patterns without assuming that all protocols share the same semantics.
+
+### 10.1 Session protocols
+
+A session contract specifies the legal lifecycle of an interaction.
+
+Example:
+
+```text
+NEW
+  -> INITIALIZED
+  -> AUTHENTICATING
+  -> ACTIVE
+  -> CLOSING
+  -> CLOSED
+```
+
+Alternative paths may include:
+
+```text
+AUTHENTICATING -> REJECTED
+ACTIVE         -> EXPIRED
+ACTIVE         -> FAILED
+CLOSING        -> FAILED
+```
+
+The state machine must define which transitions are permitted and what happens to resources, pending operations, and persistent state on each path.
+
+### 10.2 Handshake protocols
+
+A handshake establishes shared protocol state between participants.
+
+The model may include:
+
+- Negotiated parameters.
+- Participant identity.
+- Authentication evidence.
+- Session keys or capabilities.
+- Nonces and freshness requirements.
+- Version negotiation.
+- Transcript state.
+- Failure and retry behavior.
+
+L0 must verify that each participant's view of the handshake is consistent with the specified protocol.
+
+A successful local handshake state does not automatically establish a successful global handshake.
+
+### 10.3 Stateful APIs
+
+An API may expose operations whose legality depends on previous calls.
+
+For example:
+
+```text
+create()
+  -> configure()
+  -> initialize()
+  -> execute()
+  -> close()
+```
+
+L0 must detect:
+
+- Calls before initialization.
+- Calls after closure.
+- Invalid repeated calls.
+- Resource leaks caused by omitted cleanup.
+- Invalid operation ordering.
+- Inconsistent state after failed calls.
+- Unauthorized transitions.
+
+The API contract must define whether failed operations preserve, modify, or invalidate the current state.
+
+### 10.4 Typestate
+
+L0 may use typestate to represent protocol states at the type level.
+
+For example:
+
+\[
+Connection_{Uninitialized}
+\rightarrow
+Connection_{Ready}
+\rightarrow
+Connection_{Closed}
+\]
+
+A type-level guarantee may eliminate certain invalid operations from well-typed programs.
+
+However, typestate does not automatically establish:
+
+- Correct runtime state.
+- Correct message delivery.
+- Correct behavior of unsafe code.
+- Correctness across FFI boundaries.
+- Correctness under concurrency.
+- Correctness of the underlying protocol implementation.
+
+These require additional semantic and refinement proofs.
+
+---
+
+## 11. Protocol Composition
+
+Real systems frequently combine multiple protocols.
+
+Examples:
+
+- Authentication followed by authorization.
+- Connection establishment followed by data transfer.
+- Resource acquisition followed by resource use and release.
+- Database transactions combined with message delivery.
+- Cryptographic negotiation followed by application communication.
+
+L0 must support formal protocol composition.
+
+### 11.1 Sequential composition
+
+Given protocols \(P_1\) and \(P_2\):
+
+\[
+P=P_1;P_2
+\]
+
+Composition requires a valid relationship between the terminal states of \(P_1\) and the initial states of \(P_2\).
+
+The composition must verify:
+
+- State compatibility.
+- Required outputs and inputs.
+- Resource transfer.
+- Ownership transfer.
+- Preserved invariants.
+- Compatible failure behavior.
+
+### 11.2 Parallel composition
+
+\[
+P=P_1\parallel P_2
+\]
+
+Parallel composition requires explicit shared-state, synchronization, and event-interaction semantics.
+
+The composition must account for:
+
+- Interleavings.
+- Shared resources.
+- Message dependencies.
+- Conflicting state changes.
+- Synchronization constraints.
+- Deadlocks introduced by composition.
+
+Independent correctness of \(P_1\) and \(P_2\) does not establish correctness of their parallel composition.
+
+### 11.3 Protocol interfaces
+
+A protocol interface defines what a participant exposes to other components.
+
+\[
+PI=(Inputs,Outputs,States,Assumptions,Guarantees,Effects)
+\]
+
+Two protocols are composable only when their interfaces satisfy the required compatibility conditions.
+
+### 11.4 Circular dependencies
+
+Circular protocol dependencies require explicit reasoning.
+
+L0 must not accept mutually dependent assumptions as proof of correctness without a valid semantic basis.
+
+Permitted approaches may include:
+
+- Well-founded dependency arguments.
+- Fixed-point semantics.
+- Coinductive reasoning.
+- Assume-guarantee proofs with established circularity rules.
+
+This integrates with FOUNDATION-022 and FOUNDATION-027.
+
+---
+
+## 12. Protocol Refinement and Conformance
+
+A protocol implementation may have more internal states and operations than its abstract specification.
+
+L0 must determine whether its observable behavior conforms to the specification.
+
+Let:
+
+\[
+P_A=\text{Abstract Protocol}
+\]
+
+\[
+P_C=\text{Concrete Protocol}
+\]
+
+A refinement relation is:
+
+\[
+R\subseteq S_C\times S_A
+\]
+
+The relation establishes how concrete states correspond to abstract states.
+
+### 12.1 Refinement obligations
+
+A refinement proof must establish:
+
+1. Initial-state correspondence.
+2. Preservation of the refinement relation.
+3. Correct mapping of observable events.
+4. Preservation of required safety properties.
+5. Preservation of required progress properties under declared conditions.
+6. Correct handling of failures and termination.
+7. Correct treatment of internal, unobservable transitions.
+
+Internal transitions may be hidden only under an explicit observation model.
+
+### 12.2 Conformance levels
+
+L0 must distinguish:
+
+- Exact trace equivalence.
+- Trace refinement.
+- Simulation.
+- Bisimulation.
+- Input/output conformance.
+- Bounded conformance.
+- Partial conformance.
+
+A weaker conformance relation must not be reported as stronger equivalence.
+
+### 12.3 Implementation observations
+
+The verifier must identify which implementation events are observable.
+
+For example:
+
+- API calls.
+- Network messages.
+- Persistent writes.
+- Resource acquisition.
+- External side effects.
+- Security-relevant state changes.
+
+The observation projection must be explicit.
+
+A protocol implementation cannot be declared conformant merely because its internal state machine resembles the specification.
+
+---
+
+## 13. Adversarial Protocol Verification
+
+Protocols frequently operate in environments where inputs and participants cannot be trusted.
+
+L0 must support adversarial transition models.
+
+An adversary may:
+
+- Supply malformed messages.
+- Replay valid messages.
+- Reorder or delay messages.
+- Omit messages.
+- Duplicate messages.
+- Manipulate session identifiers.
+- Trigger unexpected failure paths.
+- Exploit ambiguous state transitions.
+- Supply boundary-value inputs.
+- Act as a malicious participant.
+- Control a declared subset of communication channels.
+
+### 13.1 Threat model
+
+Define:
+
+\[
+Threat=(Capabilities,Knowledge,Control,Goals,Limitations)
+\]
+
+The threat model must state what the adversary can observe, modify, inject, suppress, or control.
+
+A security claim without a threat model is incomplete.
+
+### 13.2 Security properties
+
+L0 must support protocol properties including:
+
+- Authentication.
+- Authorization.
+- Confidentiality.
+- Integrity.
+- Freshness.
+- Replay resistance.
+- Session binding.
+- Identity binding.
+- Separation of privileges.
+- Noninterference.
+- Information-flow constraints.
+- Secure failure behavior.
+
+These properties require explicit cryptographic and information-flow semantics where applicable.
+
+L0 must not infer cryptographic security merely from the presence of encryption or authentication operations.
+
+### 13.3 State confusion and downgrade analysis
+
+The verifier must examine:
+
+- Reuse of stale session state.
+- Conflicting participant interpretations.
+- Inconsistent negotiation results.
+- Protocol version downgrade.
+- Incomplete authentication.
+- Invalid transitions after recovery.
+- Confusion between identities, sessions, and transactions.
+
+### 13.4 Adversarial exploration
+
+Adversarial search may be used to discover candidate violations.
+
+Discovered traces must be validated against the formal transition model before being reported as confirmed protocol violations.
+
+---
+
+## 14. Protocol Versioning and Compatibility
+
+Protocol specifications evolve.
+
+L0 must treat protocol versions as separate, identifiable semantic artifacts.
+
+\[
+P_v=(ID,v,Semantics,Schema,Contracts,Dependencies)
+\]
+
+### 14.1 Compatibility categories
+
+L0 should distinguish:
+
+- Backward compatibility.
+- Forward compatibility.
+- Wire-format compatibility.
+- Behavioral compatibility.
+- Semantic compatibility.
+- Security compatibility.
+- Migration compatibility.
+
+Two versions may share message encodings while differing in behavior.
+
+### 14.2 Version transition verification
+
+A migration or upgrade must specify:
+
+- Old protocol state.
+- New protocol state.
+- State conversion.
+- Message compatibility.
+- Active-session behavior.
+- Failure and rollback behavior.
+- Persistent-state changes.
+- Security consequences.
+
+A version upgrade is itself a protocol and must be verified as such.
+
+### 14.3 Mixed-version systems
+
+L0 must support verification where multiple protocol versions coexist.
+
+This includes:
+
+- Mixed-version participants.
+- Rolling upgrades.
+- Version negotiation.
+- Legacy compatibility layers.
+- Cross-version message translation.
+
+Compatibility claims must be scoped to the combinations actually modeled and verified.
+
+---
+
+## 15. Protocol Discovery and Analysis
+
+L0 must support multiple verification strategies.
+
+No single strategy is sufficient for every protocol.
+
+### 15.1 Explicit-state exploration
+
+Enumerate reachable states and transitions.
+
+Useful for:
+
+- Small finite protocols.
+- State-machine validation.
+- Deadlock discovery.
+- Invalid transition detection.
+- Exhaustive finite-state verification.
+
+### 15.2 Symbolic exploration
+
+Represent sets of states and transitions symbolically.
+
+Useful for:
+
+- Large state spaces.
+- Parameterized values.
+- Message constraints.
+- Complex transition guards.
+
+### 15.3 Constraint-guided exploration
+
+Integrate SAT/SMT to solve transition guards and path conditions.
+
+Useful for:
+
+- Constructing protocol traces.
+- Finding invalid message sequences.
+- Satisfying adversarial constraints.
+- Validating transition reachability.
+
+### 15.4 Temporal model checking
+
+Verify temporal contracts over finite or infinite-state models.
+
+Possible techniques include:
+
+- LTL model checking.
+- CTL model checking.
+- Automata-based verification.
+- Büchi acceptance.
+- Symbolic temporal analysis.
+- Timed automata analysis.
+
+### 15.5 Abstraction and reduction
+
+L0 may use:
+
+- State abstraction.
+- Symmetry reduction.
+- Partial-order reduction.
+- Data abstraction.
+- Message abstraction.
+- Participant abstraction.
+- Bounded exploration.
+
+Every abstraction must identify which properties it preserves.
+
+A bounded exploration result cannot establish an unbounded protocol guarantee unless an additional proof justifies the extrapolation.
+
+### 15.6 Concurrency and distributed integration
+
+Protocol analysis must use the relevant execution semantics from:
+
+- FOUNDATION-029 for shared-memory concurrency.
+- FOUNDATION-030 for distributed communication, network behavior, and failures.
+
+A protocol that spans multiple machines must not be verified using a model that silently assumes reliable instantaneous communication.
+
+---
+
+## 16. Counterexamples and Violation Evidence
+
+Every discovered violation must be represented as structured evidence.
+
+A protocol counterexample should contain:
+
+\[
+CE=(P,Init,\tau,Violation,Assumptions,Environment,Resources)
+\]
+
+Where:
+
+- \(P\) identifies the protocol.
+- `Init` identifies the initial state.
+- \(\tau\) is the execution trace.
+- `Violation` identifies the failed property.
+- `Assumptions` records the active assumptions.
+- `Environment` records relevant external behavior.
+- `Resources` records exploration costs.
+
+For multi-participant protocols, traces must identify:
+
+- Participant.
+- Local state.
+- Action.
+- Message.
+- Event.
+- Causal relationship.
+- Relevant scheduler or network behavior.
+
+### 16.1 Counterexample validation
+
+A counterexample must be replayed or independently checked against the declared transition semantics.
+
+The verifier must establish:
+
+1. Initial-state validity.
+2. Transition validity.
+3. Message validity where applicable.
+4. Assumption compliance.
+5. Reachability of the reported state.
+6. Actual violation of the claimed property.
+
+A trace generated by an untrusted search engine is only a candidate until checked.
+
+### 16.2 Counterexample classifications
+
+L0 must distinguish:
+
+- Confirmed protocol violation.
+- Conditional violation.
+- Bounded violation.
+- Abstract violation requiring concretization.
+- Invalid candidate trace.
+- Inconclusive trace.
+- Unsupported behavior.
+
+---
+
+## 17. Proof Certificates and Independent Checking
+
+Protocol verification must integrate with FOUNDATION-019 and FOUNDATION-020.
+
+The discovery engine may be complex and untrusted. The final conclusion must be supported by independently checkable evidence.
+
+### 17.1 Certificate categories
+
+L0 should support:
+
+- Protocol state-machine certificates.
+- Transition validity certificates.
+- Invariant preservation certificates.
+- Safety certificates.
+- Liveness certificates.
+- Deadlock-freedom certificates.
+- Fairness-dependent progress certificates.
+- Refinement certificates.
+- Conformance certificates.
+- Protocol composition certificates.
+- Message-schema validation certificates.
+- Security-property certificates.
+- Version-compatibility certificates.
+- Counterexample certificates.
+
+### 17.2 Certificate structure
+
+A protocol certificate should identify:
+
+```text
+ProtocolCertificate {
+    certificate_version
+    protocol_identity
+    protocol_version
+    model_identity
+    property_identity
+    assumptions
+    participant_scope
+    transition_semantics
+    proof_method
+    evidence_payload
+    dependencies
+    resource_record
+    checker_requirements
+}
+```
+
+The actual serialized format remains subject to the certificate architecture in FOUNDATION-019.
+
+### 17.3 Independent checking
+
+A checker must validate:
+
+- Model identity.
+- Property identity.
+- Transition semantics.
+- Assumption dependencies.
+- Initial-state conditions.
+- Proof evidence.
+- Scope and completeness claims.
+- Resource-bound claims where included.
+
+A certificate for one protocol version must not silently validate another version.
+
+### 17.4 Conditional proof results
+
+A result may depend on assumptions such as:
+
+- Reliable message delivery.
+- Eventual synchrony.
+- Honest participants.
+- Fair scheduling.
+- Bounded message delay.
+- Trusted authentication infrastructure.
+- Persistent storage guarantees.
+
+These assumptions must be included in the certificate's dependency closure.
+
+---
+
+## 18. `collect` Integration
+
+The `collect` keyword must support protocol-oriented discovery.
+
+It may search for:
+
+- All reachable protocol states.
+- All illegal transition candidates.
+- All traces violating a safety property.
+- All deadlock states.
+- All liveness counterexamples within a declared scope.
+- All invalid message sequences.
+- All reachable states violating an invariant.
+- All protocol version incompatibilities.
+- All paths that fail to release a resource.
+- All adversarial traces satisfying a threat model.
+- All protocol composition conflicts.
+
+Example:
+
+```text
+collect transitions
+where protocol.state == ACTIVE
+and action == CLOSE
+and not transition.allowed
+```
+
+Another example:
+
+```text
+collect traces
+where REQUEST occurs
+and RESPONSE never occurs
+under fairness assumptions
+```
+
+### 18.1 Collection semantics
+
+Every collection operation must specify:
+
+- Protocol identity and version.
+- Search domain.
+- Collection predicate.
+- Search strategy.
+- Exploration bounds.
+- Fairness assumptions.
+- Resource budget.
+- Result completeness.
+- Evidence-validation status.
+
+### 18.2 Collection results
+
+Possible outcomes include:
+
+- Complete collection.
+- Partial collection.
+- Empty collection with proven completeness.
+- Empty collection with incomplete exploration.
+- Resource exhausted.
+- Unsupported model.
+- Unknown.
+
+An empty result must never imply that no violation exists unless the search domain is complete and the relevant reasoning is sound.
+
+---
+
+## 19. Complexity and Resource Accounting
+
+Protocol verification can suffer severe state-space explosion.
+
+L0 must account for:
+
+\[
+\mathcal R=(T,S,W,D,C,P)
+\]
+
+Where:
+
+- \(T\): elapsed or modeled execution time.
+- \(S\): memory consumption.
+- \(W\): total computational work.
+- \(D\): dependency depth or parallel depth.
+- \(C\): communication cost.
+- \(P\): processing resources.
+
+Additional protocol-specific measures may include:
+
+- Number of participants.
+- Number of protocol states.
+- Number of transitions.
+- Number of message types.
+- Message queue bounds.
+- Number of concurrent sessions.
+- Number of failure combinations.
+- Number of explored traces.
+- Temporal bound.
+- Parameter domain size.
+
+### 19.1 State-space complexity
+
+The global state space may grow approximately as:
+
+\[
+|S_{global}|=\prod_{i=1}^{n}|S_i|
+\]
+
+This is before accounting for message queues, protocol variables, scheduler state, and environment behavior.
+
+L0 must therefore distinguish:
+
+- Local state-space size.
+- Global state-space size.
+- Reachable state-space size.
+- Explored state-space size.
+- Abstract state-space size.
+
+### 19.2 Complexity reports
+
+A protocol verification report must disclose:
+
+- Explored states and transitions.
+- Search method.
+- Reduction methods.
+- Parameter bounds.
+- Message bounds.
+- Participant bounds.
+- Fairness constraints.
+- Temporal depth.
+- Resource consumption.
+- Unexplored regions.
+
+The verifier must not label an incomplete exploration as exhaustive.
+
+---
+
+## 20. Integration with Existing Foundations
+
+FOUNDATION-031 depends on and extends earlier specifications as follows:
+
+| Foundation | Relationship |
+|---|---|
+| 017: State-Space Exploration | Reachability, temporal exploration, counterexamples |
+| 019: Proof Certificates | Evidence formats and independent checking |
+| 021: Semantic Models | Protocol model adequacy and target correspondence |
+| 022: Multi-Level Verification | Protocol composition across verification levels |
+| 024: Program Semantics | Operational execution and event semantics |
+| 027: Invariants and Contracts | Transition contracts and compositional correctness |
+| 028: Termination and Liveness | Progress, fairness, and eventual behavior |
+| 029: Concurrency Semantics | Shared-memory concurrent protocols |
+| 030: Distributed Systems | Message passing, failures, consistency, and distributed execution |
+
+FOUNDATION-031 provides a protocol-specific verification layer over these foundations.
+
+It must not redefine their underlying semantics independently.
+
+---
+
+## 21. Required Verification Properties
+
+A protocol verification result must identify which properties were actually established.
+
+The report should distinguish:
+
+| Property | Verification question |
+|---|---|
+| State validity | Are all reachable states valid? |
+| Transition validity | Are all transitions legal? |
+| Safety | Can a forbidden event occur? |
+| Invariant preservation | Do required conditions always hold? |
+| Deadlock freedom | Can execution become permanently blocked? |
+| Progress | Can required operations advance? |
+| Liveness | Are required outcomes eventually achieved? |
+| Termination | Do relevant interactions eventually end? |
+| Fairness | Are participants given required opportunities? |
+| Message validity | Are accepted messages structurally and semantically valid? |
+| Security | Are specified adversarial properties preserved? |
+| Refinement | Does the implementation conform to the abstract protocol? |
+| Composition | Do interacting protocols preserve their combined contracts? |
+| Compatibility | Do supported protocol versions interoperate correctly? |
+
+A result may establish some properties while leaving others unknown.
+
+L0 must never compress this into one undifferentiated claim of protocol correctness.
+
+---
+
+## 22. Verification Result Classification
+
+Protocol verification must distinguish the following outcomes:
+
+- `ProvenSafe`
+- `ProvenInvariant`
+- `ProvenLive`
+- `ProvenProgress`
+- `ProvenDeadlockFree`
+- `ProvenConformant`
+- `ProvenRefinement`
+- `ProvenComposition`
+- `ProvenCompatible`
+- `ConfirmedViolation`
+- `ConditionalProof`
+- `BoundedProof`
+- `BoundedViolation`
+- `PartialVerification`
+- `Unknown`
+- `Unsupported`
+- `InvalidModel`
+- `ResourceExhausted`
+- `DependencyInvalid`
+
+These outcomes are not mutually exclusive.
+
+A protocol may be proven safe but not proven live. It may be conformant under a bounded message model but unknown under unrestricted network failures.
+
+Every result must include its scope and assumptions.
+
+---
+
+## 23. Implementation Architecture
+
+The eventual L0 implementation should separate protocol concerns into independently testable subsystems.
+
+### 23.1 Protocol representation
+
+Responsible for:
+
+- Protocol declarations.
+- State definitions.
+- Participant roles.
+- Event types.
+- Transition relations.
+- Guard and update semantics.
+- Protocol version identity.
+
+### 23.2 Contract elaboration
+
+Responsible for:
+
+- Preconditions.
+- Postconditions.
+- Invariants.
+- Temporal contracts.
+- Failure contracts.
+- Resource contracts.
+- Assumption tracking.
+
+### 23.3 Protocol analysis
+
+Responsible for:
+
+- State exploration.
+- Transition validation.
+- Reachability.
+- Deadlock analysis.
+- Temporal property analysis.
+- Composition analysis.
+- Adversarial exploration.
+
+### 23.4 Refinement analysis
+
+Responsible for:
+
+- Abstract/concrete state relations.
+- Observable event correspondence.
+- Conformance.
+- Version compatibility.
+- Translation and implementation validation.
+
+### 23.5 Evidence generation and checking
+
+Responsible for:
+
+- Proof certificate generation.
+- Counterexample generation.
+- Independent evidence checking.
+- Dependency validation.
+- Scope validation.
+- Resource reporting.
+
+The architecture must preserve the distinction between discovery and proof checking.
+
+---
+
+## 24. Formal Obligations
+
+Before a protocol can receive a certified result, L0 must establish the applicable obligations.
+
+### PO-031-001: Model Well-Formedness
+
+The protocol declaration is structurally and semantically well-formed.
+
+### PO-031-002: Initial-State Validity
+
+Every permitted initial state satisfies its declared initialization conditions.
+
+### PO-031-003: Transition Soundness
+
+Every modeled transition obeys its guard, preconditions, update semantics, effects, and frame conditions.
+
+### PO-031-004: Invariant Preservation
+
+Every required invariant holds initially and is preserved by all relevant transitions.
+
+### PO-031-005: Message Validity
+
+Accepted messages satisfy their structural and semantic validation requirements.
+
+### PO-031-006: Temporal Property Correctness
+
+Every certified temporal property holds under its declared trace semantics and assumptions.
+
+### PO-031-007: Fairness Accountability
+
+Every fairness-dependent conclusion identifies and justifies its fairness assumptions.
+
+### PO-031-008: Composition Soundness
+
+Composed protocols preserve the required contracts and invariants.
+
+### PO-031-009: Refinement Correctness
+
+Every claimed implementation refinement satisfies its declared correspondence relation.
+
+### PO-031-010: Adversarial Scope
+
+Security conclusions are valid only within the declared threat model.
+
+### PO-031-011: Version Compatibility
+
+Every claimed compatibility relation is established for the declared versions and interaction scope.
+
+### PO-031-012: Evidence Validity
+
+Every certified conclusion has independently checked evidence bound to the exact protocol, model, property, and assumptions.
+
+### PO-031-013: Resource Honesty
+
+All bounded and resource-dependent claims accurately disclose their limits.
+
+### PO-031-014: Completeness Honesty
+
+No partial or bounded search is presented as complete without a separate proof of completeness.
+
+---
+
+## 25. Research and Development Milestones
+
+Implementation should proceed in stages.
+
+**Milestone 1: Basic protocol representation**
+
+- Protocol identity.
+- Finite states.
+- Events.
+- Participants.
+- Transition relations.
+- Initial and terminal states.
+
+**Milestone 2: Extended state machines**
+
+- State variables.
+- Guards.
+- Updates.
+- Transition contracts.
+- Frame conditions.
+- Explicit failure behavior.
+
+**Milestone 3: Protocol invariants**
+
+- State invariants.
+- Transition preservation.
+- Reachability.
+- Invalid transition detection.
+- Invariant certificates.
+
+**Milestone 4: Temporal contracts**
+
+- Safety.
+- Response.
+- Precedence.
+- Bounded response.
+- Finite and infinite trace semantics.
+
+**Milestone 5: Progress and fairness**
+
+- Deadlock.
+- Livelock.
+- Starvation.
+- Weak and strong fairness.
+- Liveness evidence.
+
+**Milestone 6: Message and session verification**
+
+- Message schemas.
+- Semantic validation.
+- Session lifecycles.
+- Handshakes.
+- Stateful API contracts.
+
+**Milestone 7: Protocol composition**
+
+- Sequential composition.
+- Parallel composition.
+- Interface compatibility.
+- Assume-guarantee reasoning.
+
+**Milestone 8: Refinement and conformance**
+
+- Abstract/concrete state relations.
+- Observable behavior.
+- Trace refinement.
+- Implementation correspondence.
+
+**Milestone 9: Adversarial analysis**
+
+- Malformed messages.
+- Replay.
+- Reordering.
+- Malicious participants.
+- Security invariants.
+
+**Milestone 10: Versioning and compatibility**
+
+- Protocol evolution.
+- Mixed-version systems.
+- Migration verification.
+- Compatibility certificates.
+
+**Milestone 11: Independent certification**
+
+- Proof certificate formats.
+- Independent checking.
+- Counterexample validation.
+- Resource and completeness reporting.
+
+---
+
+## 26. Governing Design Invariants
+
+The following invariants govern the entire specification:
+
+1. A protocol is defined by its formal semantics, not merely its documentation or implementation.
+2. Every state transition must have explicit enabling conditions and effects.
+3. Participant-local knowledge must remain distinct from global verifier knowledge.
+4. Message structure and message meaning must be validated separately.
+5. Safety and liveness must be independently specified and reported.
+6. Fairness assumptions must never be implicit.
+7. Protocol composition requires a sound composition argument.
+8. Implementation conformance requires an explicit refinement or correspondence relation.
+9. Adversarial security claims require an explicit threat model.
+10. Version compatibility must be established rather than inferred from similar message formats.
+11. Discovery results are not certified conclusions until their evidence is independently checked.
+12. Bounded verification must never be represented as unbounded verification.
+13. Resource limits and unexplored behavior must be disclosed.
+14. A protocol's correctness is always relative to its declared model, assumptions, properties, and scope.
+
+---
+
+## 27. Final Architectural Principle
+
+**L0 must treat protocols as formally constrained systems of interactions over time.**
+
+A protocol is not correct merely because its states are individually valid, its messages are well-formed, or its participants implement their local operations correctly.
+
+Correctness depends on the complete interaction:
+
+\[
+\text{State}
+\rightarrow
+\text{Action}
+\rightarrow
+\text{Event}
+\rightarrow
+\text{Transition}
+\rightarrow
+\text{Temporal Behavior}
+\]
+
+The verifier must establish that every permitted interaction preserves required invariants, satisfies temporal obligations, respects participant authority, and conforms to the declared protocol semantics.
+
+When multiple protocols interact, their composition must also be verified.
+
+When an implementation is analyzed, its observable behavior must be connected to the abstract protocol through a justified correspondence relation.
+
+When a claim is certified, the evidence must be independently checked and bound to the exact protocol version, model, property, and assumptions.
+
+**The governing rule is: no protocol may be certified correct merely because its individual components appear correct. The complete interaction contract must be established, and its evidence must be independently verified.**
