@@ -17,7 +17,7 @@ The repository formalizes, in dependency order:
 7. L0-FOUNDATION-010/011: the capability-based memory-safety model and the runtime, ABI, and program lifecycle.
 8. L0-FOUNDATION-016 through 020: the verification engine's obligation ledger and verdicts, state-space exploration with counterexamples, the SAT decision procedure with the external-solver trust boundary, and the certificate envelope with its checking pipeline, kernel TCB inventory, soundness levels, exclusions, and proof-obligation registry.
 9. L0-FOUNDATION-021 through 026: model adequacy and target correspondence, the multi-level verification lattice, adapter and translation boundaries, the operational semantics of an imperative core, specification coverage with behavioral closure, and the ownership-typed state and dependency model.
-10. L0-FOUNDATION-028 through 034: termination, progress, liveness, and fairness with certificates and counterexamples; concurrency semantics, memory-model profiles, and race verification; distributed systems semantics, message passing, vector clocks, consistency checking, fault classification, and quorums; protocol state machines with temporal contracts, refinement, and a reference session protocol; security labels, information flow, declassification, taint, and noninterference; privacy governance with consent, purpose limitation, retention, subject requests, and privacy contracts; and reliability with fault models, checkpoints, recovery, redundancy, and resilience claims. (L0-FOUNDATION-012, 013, 014, 015, and 027 are referenced by other specifications but have no specification bodies in design.md at this version.)
+10. L0-FOUNDATION-028 through 034: termination, progress, liveness, and fairness with certificates and counterexamples; concurrency semantics, memory-model profiles, and race verification; distributed systems semantics, message passing, vector clocks, consistency checking, fault classification, and quorums; protocol state machines with temporal contracts, refinement, and a reference session protocol; security labels, information flow, declassification, taint, and noninterference; privacy governance with consent, purpose limitation, retention, subject requests, and privacy contracts; and reliability with fault models, checkpoints, recovery, redundancy, and resilience claims. Between these, the contract, invariant, and compositional-reasoning requirements that design.md states for L0-FOUNDATION-027 — the general contract structure with outcome classes and scopes, frame footprints, assume-guarantee composition under the well-founded circularity rule, and concurrent component contracts — are formalized in `L0/Invariants.lean`. (L0-FOUNDATION-012, 013, 014, and 015 are referenced by other specifications but have no specification bodies in design.md at this version.)
 
 ## Build
 
@@ -25,7 +25,7 @@ Requirements: Lean 4 (toolchain pinned in `lean-toolchain`), Lake. No external d
 
 ```text
 lake build                    # compile every module
-lake exe l0 --self-test       # run the 50-test regression program (design.md 13)
+lake exe l0 --self-test       # run the 62-test regression program (design.md 13)
 lake exe l0 --check <file>    # parse, audit, and verify a file's certificates
 lake exe l0 --check --profile strict <file>
 lake exe l0 --check --profile certified <file>
@@ -51,7 +51,7 @@ Exit codes follow standards.md 50.1: 0 success, 1 failed expectations or rejecte
 | `L0/Kernel.lean` | The trusted eleven-step certificate-checking procedure with diagnostics and proof-status propagation | 8 |
 | `L0/Soundness.lean` | Environment-relative derivability, rule-level soundness lifting, kernel determinism | 4, 8.4, 8.5 |
 | `L0/Stdlib.lean` | Standard-library trust classification (five classes, no sixth) and module identity | 11 |
-| `L0/Tests.lean` | The five regression suites of design.md 13 plus adversarial certificates and the INV-01..INV-12 checks | 12, 13 |
+| `L0/Tests.lean` | The five regression suites of design.md 13 plus adversarial certificates, the INV-01..INV-12 checks, and the FOUNDATION-027 invariants-and-contracts suite | 12, 13 |
 
 ### Specification chain (L0-FOUNDATION-002..034)
 
@@ -80,6 +80,7 @@ Exit codes follow standards.md 50.1: 0 success, 1 failed expectations or rejecte
 | `L0/ProgSem.lean` | Small-step operational semantics of an imperative core, big-step expression evaluation, the store contract | FOUNDATION-024 |
 | `L0/Coverage.lean` | The coverage matrix, honest completeness classification, behavioral-closure claims | FOUNDATION-025 |
 | `L0/StateMem.lean` | Ownership-typed state, the permission lattice, ownership transfer, borrowing, dependency graphs | FOUNDATION-026 |
+| `L0/Invariants.lean` | Program invariants with the inductive criterion and its soundness theorem, the general contract structure with outcome classes, scopes, and frame footprints, assume-guarantee composition with the well-founded circularity rule and the no-cycle theorem, verification-graph node obligations, and concurrent component contracts | FOUNDATION-027 |
 | `L0/Liveness.lean` | The termination, progress, and liveness core: traces, terminal outcomes, termination classes, ranking functions, progress levels, fairness profiles, temporal obligations, timed execution with Zeno risk, abstraction realization, compositional progress contracts | FOUNDATION-028 |
 | `L0/LivenessCheck.lean` | The liveness certificate and verdict layer: counterexamples, termination/liveness/bounded certificates, result classification, case studies | FOUNDATION-028 |
 | `L0/Concurrency.lean` | Execution agents, event ordering (program order, synchronizes-with, happens-before), memory-model profiles, per-location modification orders and coherence, race detection, memory-violation scans, ownership and capability transfer, conflict serializability, counterexamples, deterministic scheduling | FOUNDATION-029 |
@@ -100,6 +101,7 @@ The derivability calculus `Deriv` (design.md 4) is the reference semantics of ke
 - `Stdlib.classify_total`: the trust classifier produces exactly the five classes of design.md 11.
 - Across the specification chain: typing determinism (higher-order and calculus layers), counter monotonicity and partition identities (collection, reports, generation), span ordering and parse invariants (LST), witness-completeness of algebraic structures, verifier determinism and exact charging (expressions, complexity, machine, ISA), memory-safety rejection cases, lifecycle and scheduler legality, solver determinism and the external-witness check, TCB honesty (blocked while obligations are open), adequacy-gated model claims, no-link-no-lifting composition, and the ownership single-owner invariant.
 - From the 028-034 fidelity additions: `livClassifyTimed_zeno_isolated` (a Zeno-flagged run supports neither a divergence nor a completion conclusion), `livComposeProgress_circular_never_composes` (a wait-for cycle never composes), `twoPcVerdict_blocked_ne_established` (a blocked two-phase-commit run is never an established-safety verdict), and `secDiscovery_candidates_unverified` (discovered security candidates verify nothing by themselves).
+- From the FOUNDATION-027 module: `invReach_inductive_inv` (an inductive invariant holds at every fuel-reachable state), `invReachable_subset_reach` (the runtime closure never fabricates a reachable state), `invFrame_excludes` (a checked frame preserves every component outside the footprint), and `invAgReach_decreasing`/`invAgReach_irrefl` (accepted assume-guarantee discharges strictly decrease rank and therefore contain no cycle, so mutual dependence is never accepted as proof).
 
 Where a general theorem needs machinery beyond Lean core at 0.1, the module states the invariant as a runtime checker plus representative-case proofs, following the honest-obligation pattern; each such case is listed in the module's Known Limitations.
 

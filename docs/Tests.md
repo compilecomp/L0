@@ -27,7 +27,8 @@ def Tests.suiteD : List TestResult            -- design.md 13, information integ
 def Tests.suiteE : List TestResult            -- design.md 13, logical isolation, 6 entries
 def Tests.suiteInvariants : List TestResult   -- design.md 12, INV-01..INV-12, 12 entries
 def Tests.suiteAdversarial : List TestResult  -- mutated certificates, 8 entries
-def Tests.all : List TestResult               -- suiteA ++ ... ++ suiteAdversarial, 50 entries
+def Tests.suiteF027 : List TestResult         -- FOUNDATION-027 invariants and contracts, 12 entries
+def Tests.all : List TestResult               -- suiteA ++ ... ++ suiteAdversarial ++ suiteF027, 62 entries
 ```
 
 The summary is the triple `(total, passed, failed)` where `total = Tests.all.length`, `passed` counts the entries with `passed = true`, and `failed = total - passed`:

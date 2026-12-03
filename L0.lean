@@ -47,6 +47,7 @@ import L0.Adapters
 import L0.ProgSem
 import L0.Coverage
 import L0.StateMem
+import L0.Invariants
 import L0.Concurrency
 import L0.Distributed
 import L0.Reliability
@@ -58,6 +59,6 @@ import L0.Privacy
 
 namespace L0
 
-def rootMarker : String := "L0 formalization: foundation, machine, algebra, verification, program semantics, liveness, concurrency, distributed systems, protocol, security, privacy, and reliability"
+def rootMarker : String := "L0 formalization: foundation, machine, algebra, verification, program semantics, invariants, contracts, liveness, concurrency, distributed systems, protocol, security, privacy, and reliability"
 
 end L0

@@ -1,12 +1,12 @@
 /- CEP:FILE: L0/Tests.lean
-CEP:WHAT: The five regression suites of design.md 13 (type safety, proof integrity, axiom integrity, information integrity, logical isolation) plus adversarial certificate tests and the INV-01..INV-12 invariant checks of design.md 12, executed as a deterministic self-test program.
+CEP:WHAT: The five regression suites of design.md 13 (type safety, proof integrity, axiom integrity, information integrity, logical isolation) plus adversarial certificate tests, the INV-01..INV-12 invariant checks of design.md 12, and the FOUNDATION-027 invariants-and-contracts suite, executed as a deterministic self-test program.
 CEP:WHY: design.md 13 requires testing the language itself before using it to develop mathematics; design.md 12 requires the invariants to become regression tests, not merely documentation.
 CEP:CLASS: CEP-2
 CEP:STATUS: complete
 CEP:FAILURE: Tests.run returns exit code 1 on any failed expectation; no panics.
 CEP:ASSUMES: No external state; all expectations are pure function results.
 CEP:COST: O(total test work); deterministic.
-CEP:EVIDENCE: design.md 12, 13; every suite below maps to its design.md subsection.
+CEP:EVIDENCE: design.md 12, 13; every suite below maps to its design.md subsection; suiteF027 maps to the FOUNDATION-027 requirements in 028 5.3/19.3/milestone 8, 029 21, 030 22, 031 5.2/11.4, 034 12.
 -/
 
 import L0.Basic
@@ -18,6 +18,7 @@ import L0.Diag
 import L0.Env
 import L0.Parser
 import L0.Kernel
+import L0.Invariants
 
 namespace L0
 
@@ -755,12 +756,68 @@ def Tests.suiteAdversarial : List TestResult :=
       "a dependency declared twice is rejected (design.md 5.1)"
   ]
 
+/-! ## FOUNDATION-027 suite
+
+Expectations over the invariants, contracts, and compositional-correctness
+module (design.md L0-FOUNDATION-027 requirements distributed across 028 5.3
+and 19.3, 029 21, 030 22, 031 5.2 and 11.4, 034 12). Plain function results,
+like every other suite. -/
+
+def Tests.suiteF027 : List TestResult :=
+  [ Tests.check "INV27-1 inductive criterion accepts a preserved invariant"
+      (invInductive exSystem exSmallInv)
+      "the bounded predicate holds at the initial state and is preserved (027)"
+  , Tests.check "INV27-2 inductive criterion rejects a non-preserved predicate"
+      (!invInductive exSystem exEvenInv)
+      "even parity fails the transition 0 -> 1 (027)"
+  , Tests.check "INV27-3 closure elements satisfy the inductive invariant"
+      ((invReachable exSystem 6).all exSmallInv)
+      "every fuel-reachable state satisfies the inductive invariant (027)"
+  , Tests.check "INV27-4 accepted contract run"
+      (invContractCheck exContract exRunOk == InvContractVerdict.accepted)
+      "precondition, frame, and the normal-outcome postcondition all pass (028 5.3)"
+  , Tests.check "INV27-5 frame violation named"
+      (invContractCheck exContract exRunFrame == InvContractVerdict.rejectedFrame ["adjacency"])
+      "a write outside the footprint is reported, not dropped (031 5.2)"
+  , Tests.check "INV27-6 outcome-classified postcondition rejection"
+      (invContractCheck exContract exRunPost == InvContractVerdict.rejectedPost)
+      "the declared-failure outcome postcondition is checked separately (028 5.3)"
+  , Tests.check "INV27-7 frame preservation outside the footprint"
+      ((invFrameOk ["buffer", "adjacency"] ["adjacency"] &&
+          !invFrameOk ["buffer"] ["adjacency"]))
+      "checked frames preserve every component outside the footprint (031 5.2)"
+  , Tests.check "INV27-8 composition blocks on refused circular discharge"
+      (!invAgComposes [] exAgComponents &&
+        invAgComposes ["B-supplies-ack"] exAgComponents)
+      "an equal-rank peer discharge is refused; the declared environment settles it (031 11.4)"
+  , Tests.check "INV27-9 accepted discharges strictly decrease rank"
+      (invAgDepEdges [] exAgComponents == [(5, 3)])
+      "only the rank-decreasing B -> A discharge produces an edge (031 11.4)"
+  , Tests.check "INV27-10 node obligations carry per-component verdicts"
+      ((invNodeObligations [] exAgComponents).map (fun o => o.verdict) ==
+          [true, true, false])
+      "the verification-graph records mark C uncomposable (028 milestone 8)"
+  , Tests.check "INV27-11 system liveness needs claim plus composition"
+      (invSystemLiveness false [.systemLiveness] = false &&
+        invSystemLiveness true [.localTermination] = false &&
+        invSystemLiveness true [.localTermination, .systemLiveness])
+      "local termination alone never yields a system-wide conclusion (028 19.3)"
+  , Tests.check "INV27-12 concurrent contract discipline"
+      (invConcurrentCheck exConcurrentOk = [] &&
+        invConcurrentCheck { component := "writer"
+                             permissions := [("shared", InvSharedPermission.writePerm)]
+                             sync := []
+                             interference := ["reader may read concurrently"] } =
+          ["writes without declared synchronization"])
+      "writes require declared synchronization; interference must be explicit (029 21)"
+  ]
+
 /-! ## Self-test program -/
 
 /-- All suites in order. -/
 def Tests.all : List TestResult :=
   Tests.suiteA ++ Tests.suiteB ++ Tests.suiteC ++ Tests.suiteD ++ Tests.suiteE ++
-    Tests.suiteInvariants ++ Tests.suiteAdversarial
+    Tests.suiteInvariants ++ Tests.suiteAdversarial ++ Tests.suiteF027
 
 /-- The self-test summary: total, passed, failed. -/
 def Tests.summary : Nat × Nat × Nat :=
