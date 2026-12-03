@@ -2,7 +2,7 @@
 
 ## Abstract
 
-The protocol state-machine and temporal-contract layer (design.md L0-FOUNDATION-031): protocol machines with guarded transitions carrying declared refusal classes, a deterministic step function that returns a classified result (successor state or explicit refusal: illegal transition, disabled guard, expired guard, unauthorized actor), trace replay and acceptance, fuel-bounded reachability with replay-validated counterexamples, inductive invariant checking, the temporal contract language (safety, liveness, bounded, response) evaluated over finite traces with a four-valued verdict including the fairness-dependent honest limitation, optional fairness-profile attachments on liveness contracts, conformance verdicts with counterexamples, refinement by trace inclusion, and a reference session-protocol instantiation with proofs. Inputs are explicit machines, traces, and contracts; outputs are deterministic step functions, checkers, verdicts, and counterexample records.
+The protocol state-machine and temporal-contract layer (design.md L0-FOUNDATION-031): protocol machines with guarded transitions carrying declared refusal classes, a deterministic step function that returns a classified result (successor state or explicit refusal: illegal transition, disabled guard, expired guard, unauthorized actor), trace replay and acceptance, fuel-bounded reachability with replay-validated counterexamples, inductive invariant checking, the temporal contract language (safety, liveness, bounded, response) evaluated over finite traces with a four-valued verdict including the fairness-dependent honest limitation, optional fairness-profile attachments on liveness contracts, conformance verdicts with counterexamples, refinement by trace inclusion, participant role rules over the event alphabet, action pre/postcondition contracts, collect-discovery candidates carried as unverified data, and a reference session-protocol instantiation with proofs. Inputs are explicit machines, traces, and contracts; outputs are deterministic step functions, checkers, verdicts, and counterexample records.
 
 ## Formal Definitions
 
@@ -19,6 +19,11 @@ The protocol state-machine and temporal-contract layer (design.md L0-FOUNDATION-
 - `PtcContract (σ : Type)` — `structure PtcContract where ident : String, kind : PtcKind σ, assumptions : List String, fairness : Option String := none`: a temporal contract with the optional name of the fairness profile under which a liveness-shaped obligation is claimed.
 - `ptcEval : PtcContract σ → PtcTrace σ → PtcVerdict` — finite-trace evaluation; a liveness-shaped unknown on an incomplete trace is reported as `fairnessDependent` when no fairness profile is attached, and as plain `unknown` when the contract declares one.
 - `PsmConformanceVerdict` — `inductive PsmConformanceVerdict | refinesBounded (bound : Nat) | refineViolation (trace : List Nat) | invalidModel`: bounded trace-inclusion conformance outcomes.
+- `PsmParticipant` — `structure PsmParticipant where ident role : String, permissions : List String`: a protocol participant with role, permissions, and responsibilities (spec 8).
+- `PsmRoleRule` — `structure PsmRoleRule where participant : String, event : Nat` with `psmRolesOk (rules) (emitted : List (String × Nat)) : Bool`: role rules over the event alphabet; every traced emission must come from an authorizing participant (requirement 8), unauthorized emissions are invalid interaction sequences (requirement 6).
+- `PsmActionContract` — `structure PsmActionContract (σ) where pre post : σ → Bool` with `psmActionViolations (c) : List σ → List (σ × σ)`: action preconditions and postconditions (requirement 3); violations are consecutive pairs where the precondition holds and the postcondition fails; pairs outside the precondition's scope impose no obligation.
+- `PsmCandidate` — `structure PsmCandidate where event : Nat, source evidence : String`: a transition proposed by `collect`, carried with its source and evidence (requirement 14).
+- `PsmDiscovery` — `inductive PsmDiscovery | noCandidates | candidates (cs : List PsmCandidate)` with `psmDiscoveryVerified : PsmDiscovery → Bool`: discovery reports stay data beside the verified machine, never merged into it; only an empty report is verified (`psmDiscovery_candidates_unverified`).
 
 ## Algorithm
 
@@ -34,6 +39,9 @@ The step function is deterministic under the `det` condition (`psmStep_determini
 6. A confirmed conformance violation reports the offending trace (representative example).
 7. A refused step is classified by declared guard class, never collapsed: an event no transition carries is an illegal transition; a carried transition reports guardDisabled, guardExpired, or unauthorized according to its `gkind` via `psmRefusalKind` (example-checked on the reference machine, including the authorized actor stepping through).
 8. A liveness-shaped contract evaluated on an incomplete trace without a declared fairness profile reports `fairnessDependent`; with a declared profile it reports the plain verdict (example-checked with `ptcSessionClosed` and `ptcSessionClosedFair`).
+9. Role authorization is checked per emission (example-checked on the session event alphabet).
+10. Action-contract violations are in-scope pairs only (example-checked on both directions).
+11. Discovered candidates are unverified conclusions (`psmDiscovery_candidates_unverified`).
 
 ## Integration Points
 
@@ -48,4 +56,5 @@ Cross-module API: `psmStep (m : PsmMachine σ) (s : σ) (e : Nat) : PsmStepResul
 - The reference session protocol is one instantiation; the general layer is parameterized over state types.
 - Messages are bare event tags; message validity (PO-031-014) and the spec 6 message model are outside the modeled fragment.
 - Fairness is attached as a declared profile name (`PtcContract.fairness`); the per-transition and per-actor contents of the referenced profile are outside the modeled fragment, and `PtcContract.assumptions` is unchecked data.
+- Role rules, action contracts, and discovery candidates are checked over the data supplied by the caller; no synthesis of roles or contracts is performed, and discovery candidates require independent verification through the machine machinery.
 - The verdict layers implement the core outcomes of the spec 22 status table (bounded proofs, confirmed violations with traces, unknown, invalid model); the remaining statuses (conditional proof, resource exhausted, unsupported, dependency invalid, and the per-property proven statuses) are future work.

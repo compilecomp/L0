@@ -3,27 +3,29 @@ CEP:WHAT: The L0 concurrency semantics, memory-model profiles, and race
   verification model (L0-FOUNDATION-029): execution agents over a shared
   event log with the spec's event kinds, ordering relations (program order,
   synchronizes-with, computed happens-before, read-from), memory-order
-  profiles, the data-race checker, the wait-for graph with fuel-bounded
-  deadlock cycle detection, deterministic scheduling, and counterexamples.
+  profiles, per-location modification orders with coherence, the race
+  checker, event-level memory-violation scans, ownership and capability
+  transfer, conflict serializability, wait-for deadlock detection,
+  deterministic scheduling, and counterexamples.
 CEP:WHY: design.md L0-FOUNDATION-029 requires that concurrent programs be
   verified against explicit ordering relations and an explicit memory
   model: races are conflicting cross-agent accesses not ordered by
-  happens-before; no sequential-consistency assumption is implicit; wait-for
-  cycles indicate potential deadlock without claiming reachability.
+  happens-before; no sequential-consistency assumption is implicit.
 CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; checkers return explicit verdict and
   counterexample records; no panics.
-CEP:ASSUMES: Lean 4 core only; the model is a total function over finite
-  event logs; happens-before is computed by bounded repeated composition,
-  not an unbounded fixpoint; the cycle check is fuel-bounded.
+CEP:ASSUMES: Lean 4 core only; a total model over finite event logs;
+  happens-before is bounded repeated composition; cycle checks fuel-bounded.
 CEP:COST: concHb/concHbP run at most n rounds of relation composition over
   n log events (a full materialization is O(n^3) per round, not memoized);
   concRacePairs is O(n^2) pair checks, each recomputing happens-before;
   concReadFrom is O(n); waitForGraph is O(n^2); concHasWaitCycle is
   O(edges * fuel); schedPick and schedStep are O(ready).
 CEP:EVIDENCE: design.md L0-FOUNDATION-029 sections 3 (event kinds), 4
-  (ordering), 5 (profiles), 7 (locks), 8 (races), 12 (wait-for graphs and
+  (ordering, 4.5 modification order, 4.6 coherence), 5 (profiles), 7
+  (locks), 8 (races), 9 (other memory violations), 10.1-10.2 (ownership,
+  capability transfer), 11.3 (serializability), 12 (wait-for graphs and
   deadlock), 17 (counterexamples), 19 (result classification);
   invariants 029-I1..029-I12; module theorems and examples.
 -/
@@ -526,6 +528,237 @@ example : schedPick [{ id := 2 }, { id := 1 }, { id := 3 }] = some { id := 1 }
         (concEv .read 5 0 7 5)).1.log
       = concLogMsg ++ [concEv .read 0 0 7 4]
     ∧ concLogOk (concLogMsg ++ [concEv .read 0 0 7 4]) = true := by
+  decide
+
+/-! ## Modification order and coherence (spec §4.5, §4.6) -/
+
+/-- Whether an event writes its location: the events a modification
+order constrains (plain and atomic writes; read-modify-writes). -/
+def concWritesLoc (loc : Nat) (e : ConcEvent) : Bool :=
+  e.loc == loc
+    && (e.kind == .write || e.kind == .atomic || e.kind == .atomicRMW)
+
+/-- Duplicate-free test over sequence numbers. -/
+def concDistinct : List Nat → Bool
+  | [] => true
+  | x :: xs => !xs.contains x && concDistinct xs
+
+/-- A per-location modification order (spec §4.5): a list of sequence
+numbers is the modification order of `loc` when it contains exactly the
+location's write events, each once. The order is per-location only — it
+is never one global total order over all atomic locations. -/
+def concMoOk (log : ConcLog) (loc : Nat) (mo : List Nat) : Bool :=
+  let locWrites := (log.filter (concWritesLoc loc)).map (fun e => e.seq)
+  concDistinct mo
+    && locWrites.all (fun s => mo.contains s)
+    && mo.all (fun s => locWrites.contains s)
+
+/-- Position scan for a modification order. -/
+def concMoPosAux : List Nat → Nat → Nat → Nat
+  | [], _, acc => acc
+  | x :: xs, s, acc => if x == s then acc else concMoPosAux xs s (acc + 1)
+
+/-- The position of a sequence number in a modification order (its index;
+a value outside the order maps past the end, and callers guard
+membership first). -/
+def concMoPos (mo : List Nat) (s : Nat) : Nat :=
+  concMoPosAux mo s 0
+
+/-- Write-write coherence (spec §4.6): for two same-location writes
+ordered by happens-before, the modification order must not reverse that
+order (sequence numbers equal log positions on well-formed logs,
+`concLogOk`). The remaining coherence families (read-read, read-write,
+write-read) are memory-model-specific and governed by the selected
+profile's step and happens-before relations. -/
+def concCoherenceWw (log : ConcLog) (p : ConcModelProfile)
+    (loc : Nat) (mo : List Nat) : Bool :=
+  let ws := (log.filter (concWritesLoc loc)).map (fun e => e.seq)
+  !(ws.any (fun s1 => ws.any (fun s2 =>
+    s1 != s2 && concHbP log p s1 s2
+      && concMoPos mo s2 < concMoPos mo s1)))
+
+/-! ## Concurrent memory violations beyond races (spec §9) -/
+
+/-- The violation classes of spec 9 that a race-free log may still
+contain, checked at the event level: use-after-free, double free,
+uninitialized publication, and ABA value reuse. -/
+inductive ConcMemViolation where
+  | useAfterFree (access free : Nat)
+  | doubleFree (first second : Nat)
+  | uninitializedPublish (access : Nat)
+  | abaReuse (loc : Nat)
+deriving DecidableEq, Repr
+
+/-- The latest prior lifecycle event of the location: a free with no
+intervening reallocation between the free and the access. -/
+def concLatestUnreallocedFree (log : ConcLog) (e : ConcEvent) : Option Nat :=
+  ((log.filter (fun f =>
+    f.kind == .memFree && f.loc == e.loc && f.seq < e.seq
+    && !(log.any (fun a =>
+      a.kind == .memAllocate && a.loc == e.loc
+        && f.seq < a.seq && a.seq < e.seq)))).map (fun f => f.seq)).getLast?
+
+/-- Use-after-free (spec §9.1): an access to a location whose most recent
+prior lifecycle event is a free with no intervening reallocation. -/
+def concUseAfterFree (log : ConcLog) : Option ConcMemViolation :=
+  match log.find? (fun e =>
+    (e.kind == .read || e.kind == .write || e.kind == .atomic
+      || e.kind == .atomicRMW)
+    && (concLatestUnreallocedFree log e).isSome) with
+  | some e => match concLatestUnreallocedFree log e with
+    | some f => some (.useAfterFree e.seq f)
+    | none => none
+  | none => none
+
+/-- The earlier unrealloced free of a double-free pair. -/
+def concPriorFree (log : ConcLog) (f2 : ConcEvent) : Option Nat :=
+  ((log.filter (fun f1 =>
+    f1.kind == .memFree && f1.loc == f2.loc && f1.seq < f2.seq
+    && !(log.any (fun a =>
+      a.kind == .memAllocate && a.loc == f2.loc
+        && f1.seq < a.seq && a.seq < f2.seq)))).map (fun f1 => f1.seq)).getLast?
+
+/-- Double free (spec §9.2): two frees of one allocation with no
+intervening reallocation; ownership and lifecycle rules permit at most
+one release. -/
+def concDoubleFree (log : ConcLog) : Option ConcMemViolation :=
+  match log.find? (fun f2 =>
+    f2.kind == .memFree && (concPriorFree log f2).isSome) with
+  | some f2 => match concPriorFree log f2 with
+    | some f1 => some (.doubleFree f1 f2.seq)
+    | none => none
+  | none => none
+
+/-- Uninitialized publication (spec §9.3): another agent accesses a
+location before its allocating agent's allocation event, so the object
+became visible before initialization. -/
+def concUninitPublish (log : ConcLog) : Option ConcMemViolation :=
+  match log.find? (fun e =>
+    (e.kind == .read || e.kind == .write || e.kind == .atomic)
+    && !(log.any (fun a =>
+      a.kind == .memAllocate && a.loc == e.loc && a.seq < e.seq
+        && a.agent != e.agent))) with
+  | some e => some (.uninitializedPublish e.seq)
+  | none => none
+
+/-- ABA value reuse (spec §9.5): an atomic location's value returns to an
+earlier observed value across intervening writes, so a compare-and-swap
+may observe the same value while the underlying object changed. With
+plain values this is a suspicion that requires the declared generation
+tags, version counters, or tagged pointers; it is reported rather than
+silently cleared. -/
+def concAbaSuspect (log : ConcLog) : Option ConcMemViolation :=
+  match log.find? (fun a2 =>
+    (a2.kind == .atomic || a2.kind == .atomicRMW)
+    && log.any (fun a1 =>
+      (a1.kind == .atomic || a1.kind == .atomicRMW)
+        && a1.loc == a2.loc && a1.agent == a2.agent && a1.seq < a2.seq
+        && a1.value == a2.value
+        && log.any (fun w =>
+          w.loc == a2.loc && a1.seq < w.seq && w.seq < a2.seq
+            && w.kind == .write && w.value != a1.value))) with
+  | some a2 => some (.abaReuse a2.loc)
+  | none => none
+
+/-- The spec-9 violation scan over a log: the first detected violation of
+each class, reported as evidence; absence within the log is never an
+unbounded absence claim. -/
+def concMemViolations (log : ConcLog) : List ConcMemViolation :=
+  [concUseAfterFree log, concDoubleFree log, concUninitPublish log,
+    concAbaSuspect log].filterMap id
+
+/-! ## Ownership across threads and capability transfer (spec §10) -/
+
+/-- Cross-thread ownership modes (spec §10.1): a value may be exclusively
+owned, shared immutably, shared through synchronized mutable access,
+transferred between agents, or shared through atomic state. -/
+inductive ConcOwnership where
+  | exclusive
+  | sharedImmutable
+  | sharedSynchronized
+  | transferred
+  | atomicShared
+deriving DecidableEq, Repr
+
+/-- A cross-thread capability (spec §10.2): object identity, allocation
+generation, and bounds. FOUNDATION-010 remains authoritative for the
+capability model itself; this layer checks the cross-agent transfer. -/
+structure ConcCapability where
+  obj : Nat
+  generation : Nat
+  lo : Nat
+  hi : Nat
+deriving DecidableEq, Repr
+
+/-- Capability-transfer legality (spec §10.2): object identity, allocation
+generation, and bounds are preserved, and the sender held a mode that may
+give up the value (exclusive, synchronized-shared, or atomic-shared;
+immutable sharing cannot transfer mutation rights). -/
+def concTransferOk (before after : ConcCapability)
+    (senderMode : ConcOwnership) : Bool :=
+  before.obj == after.obj
+    && before.generation == after.generation
+    && before.lo == after.lo && before.hi == after.hi
+    && (senderMode == .exclusive || senderMode == .sharedSynchronized
+      || senderMode == .atomicShared)
+
+/-! ## Transaction serializability (spec §11.3) -/
+
+/-- A transactional operation (spec §11.3): the transaction, a read or
+write flag, and the item. -/
+structure ConcTxOp where
+  tx : Nat
+  isWrite : Bool
+  item : Nat
+deriving DecidableEq, Repr
+
+/-- Two operations conflict (spec §11.3): different transactions, the
+same item, and at least one write. -/
+def concTxConflict (a b : ConcTxOp) : Bool :=
+  a.tx != b.tx && a.item == b.item && (a.isWrite || b.isWrite)
+
+/-- The transactions a transaction conflicts with in the history. -/
+def concTxNeighbors (ops : List ConcTxOp) (tx : Nat) : List Nat :=
+  (ops.filter (fun o => o.tx == tx)).flatMap (fun o1 =>
+    (ops.filter (fun o2 => concTxConflict o1 o2)).map (fun o2 => o2.tx))
+
+/-- Fuel-bounded reachability over the conflict graph. -/
+def concTxReach (ops : List ConcTxOp) :
+    Nat → Nat → Nat → Bool
+  | 0, _, _ => false
+  | fuel + 1, target, cur =>
+    (concTxNeighbors ops cur).any (fun n =>
+      n == target || concTxReach ops fuel target n)
+
+/-- Conflict serializability (spec §11.3): a history is conflict-
+serializable when no transaction reaches itself through the conflict
+relation (the fuel is the transaction count plus one, covering every
+simple cycle); view and strict serializability are stronger forms
+declared separately, never inferred from this check. -/
+def concConflictSerializable (ops : List ConcTxOp) : Bool :=
+  let txs := ops.foldl (fun acc o =>
+    if acc.contains o.tx then acc else acc ++ [o.tx]) []
+  !(txs.any (fun t => concTxReach ops (txs.length + 1) t t))
+
+/-- Representative cases (spec §4.5, §9, §10.2, §11.3): a valid
+per-location modification order; a use-after-free log flagged; a legal
+exclusive transfer preserved; a two-transaction conflict cycle rejected
+as not conflict-serializable. -/
+example :
+    concMoOk [concEv .write 0 3 1 0, concEv .write 1 3 2 1] 3 [0, 1]
+      ∧ !concMoOk [concEv .write 0 3 1 0, concEv .write 1 3 2 1] 3 [0]
+    ∧ concMemViolations
+        [concEv .memAllocate 0 4 0 0, concEv .memFree 0 4 0 1,
+          concEv .read 1 4 0 2] = [.useAfterFree 2 1]
+    ∧ concTransferOk ⟨2, 0, 0, 8⟩ ⟨2, 0, 0, 8⟩ .exclusive
+      ∧ !concTransferOk ⟨2, 0, 0, 8⟩ ⟨2, 0, 0, 8⟩ .sharedImmutable
+      ∧ concConflictSerializable
+        [{ tx := 0, isWrite := true, item := 1 }] = true
+      ∧ !concConflictSerializable
+        [{ tx := 0, isWrite := true, item := 1 },
+          { tx := 1, isWrite := true, item := 1 },
+          { tx := 1, isWrite := true, item := 0 },
+          { tx := 0, isWrite := true, item := 0 }] := by
   decide
 
 end L0

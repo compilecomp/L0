@@ -650,4 +650,149 @@ example :
           [{ node := 0, round := 1, value := 5 }, { node := 0, round := 1, value := 5 }]
         = .consensusViolation := ⟨rfl, rfl, rfl⟩
 
+/-! ## Two-phase commit (spec §9.2) -/
+
+/-- Coordinator states of two-phase commit (spec §9.2): working, prepared
+(prepare requests outstanding or sent), committing, aborting, and lost
+(the coordinator failed before persisting a decision). -/
+inductive TwoPcCoord where
+  | working
+  | prepared
+  | committing
+  | aborting
+  | lost
+deriving DecidableEq, Repr
+
+/-- Participant states of two-phase commit (spec §9.2). -/
+inductive TwoPcPart where
+  | working
+  | prepared
+  | committed
+  | aborted
+deriving DecidableEq, Repr
+
+/-- Messages of two-phase commit (spec §9.2): prepare requests, votes,
+final decisions, and delivery acknowledgements. -/
+inductive TwoPcMsg where
+  | prepare
+  | voteYes
+  | voteNo
+  | decisionCommit
+  | decisionAbort
+  | ack
+deriving DecidableEq, Repr
+
+/-- Whether a message is a final decision (spec §9.2). -/
+def TwoPcMsg.isDecision : TwoPcMsg → Bool
+  | .decisionCommit => true
+  | .decisionAbort => true
+  | _ => false
+
+/-- One logged two-phase-commit event: the message, the coordinator state
+at emission, decision persistence, and the participant's transition. -/
+structure TwoPcEvent where
+  msg : TwoPcMsg
+  coordBefore : TwoPcCoord
+  persisted : Bool
+  partBefore : TwoPcPart
+  partAfter : TwoPcPart
+deriving DecidableEq, Repr
+
+/-- Decision authority (spec §9.2): a commit decision requires the
+committing stage; an abort decision requires the aborting stage. -/
+def TwoPcMsg.hasDecisionAuthority (m : TwoPcMsg) (c : TwoPcCoord) : Bool :=
+  match m with
+  | .decisionCommit => c == .committing
+  | .decisionAbort => c == .aborting
+  | _ => true
+
+/-- Participant transition legality (spec §9.2): a participant prepares
+from working, commits only from prepared on a delivered commit decision,
+aborts from working or prepared on a delivered abort decision, and never
+commits after a valid abort decision. -/
+def twoPcPartStepLegal (e : TwoPcEvent) : Bool :=
+  match e.msg with
+  | .prepare =>
+      e.partAfter == .prepared
+        && (e.partBefore == .working || e.partBefore == .prepared)
+  | .decisionCommit => e.partBefore == .prepared && e.partAfter == .committed
+  | .decisionAbort =>
+      (e.partBefore == .working || e.partBefore == .prepared)
+        && e.partAfter == .aborted
+  | _ => e.partAfter == e.partBefore
+
+/-- Sequential scan backing the no-commit-after-abort obligation
+(spec §9.2): no commit transition may occur after an abort decision has
+appeared anywhere earlier in the log. -/
+def twoPcScan (abortSeen : Bool) : List TwoPcEvent → Bool
+  | [] => true
+  | e :: rest =>
+      if e.msg == .decisionCommit && abortSeen then false
+      else twoPcScan (abortSeen || e.msg == .decisionAbort) rest
+
+/-- No commit after a valid abort decision (spec §9.2). -/
+def twoPcNoCommitAfterAbort (log : List TwoPcEvent) : Bool :=
+  twoPcScan false log
+
+/-- No conflicting final decisions (spec §9.2): the log never contains
+both a commit decision and an abort decision. -/
+def twoPcNoConflictingDecisions (log : List TwoPcEvent) : Bool :=
+  !((log.any (fun e => e.msg == .decisionCommit))
+    && (log.any (fun e => e.msg == .decisionAbort)))
+
+/-- Decision persistence (spec §9.2): every delivered decision was
+persisted before delivery. -/
+def twoPcDecisionsPersisted (log : List TwoPcEvent) : Bool :=
+  log.all (fun e => !e.msg.isDecision || e.persisted)
+
+/-- The two-phase-commit safety checker (spec §9.2): participant legality,
+decision authority, decision persistence, no commit after abort, and no
+conflicting decisions. Liveness is analyzed separately; a blocked run
+never supports a nonblocking claim. -/
+def twoPcSafetyCheck (log : List TwoPcEvent) : Bool :=
+  log.all twoPcPartStepLegal
+  && log.all (fun e => TwoPcMsg.hasDecisionAuthority e.msg e.coordBefore)
+  && twoPcDecisionsPersisted log
+  && twoPcNoCommitAfterAbort log
+  && twoPcNoConflictingDecisions log
+
+/-- The blocking honesty classification (spec §9.2): coordinator loss
+before a persisted decision leaves prepared participants undecided; the
+verdict reports blocking, never an uncertified nonblocking claim. -/
+inductive TwoPcVerdict where
+  | safetyEstablished
+  | blockedOnCoordinatorLoss
+  | safetyViolation
+deriving DecidableEq, Repr
+
+/-- Classify a run (spec §9.2): coordinator loss with undecided prepared
+participants is blocking first; otherwise the safety checker decides. -/
+def twoPcVerdict (coord : TwoPcCoord) (parts : List TwoPcPart)
+    (log : List TwoPcEvent) : TwoPcVerdict :=
+  if coord == .lost && parts.any (fun p => p == .prepared)
+  then .blockedOnCoordinatorLoss
+  else if twoPcSafetyCheck log then .safetyEstablished else .safetyViolation
+
+/-- A blocked run never doubles as an established-safety verdict. -/
+theorem twoPcVerdict_blocked_ne_established (coord : TwoPcCoord)
+    (parts : List TwoPcPart) (log : List TwoPcEvent)
+    (h : twoPcVerdict coord parts log = .blockedOnCoordinatorLoss) :
+    twoPcVerdict coord parts log ≠ .safetyEstablished := by
+  rw [h]
+  simp
+
+/-- Representative cases (spec §9.2): an authorized commit is safe; a
+commit without authority violates; a lost coordinator is blocked. -/
+example :
+    twoPcVerdict .committing [.prepared]
+      [{ msg := .decisionCommit, coordBefore := .committing, persisted := true
+         partBefore := .prepared, partAfter := .committed }]
+      = .safetyEstablished
+    ∧ twoPcVerdict .working [.prepared]
+      [{ msg := .decisionCommit, coordBefore := .working, persisted := true
+         partBefore := .prepared, partAfter := .committed }]
+      = .safetyViolation
+    ∧ twoPcVerdict .lost [.prepared] [] = .blockedOnCoordinatorLoss :=
+  ⟨rfl, rfl, rfl⟩
+
 end L0

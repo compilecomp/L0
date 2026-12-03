@@ -80,14 +80,14 @@ Exit codes follow standards.md 50.1: 0 success, 1 failed expectations or rejecte
 | `L0/ProgSem.lean` | Small-step operational semantics of an imperative core, big-step expression evaluation, the store contract | FOUNDATION-024 |
 | `L0/Coverage.lean` | The coverage matrix, honest completeness classification, behavioral-closure claims | FOUNDATION-025 |
 | `L0/StateMem.lean` | Ownership-typed state, the permission lattice, ownership transfer, borrowing, dependency graphs | FOUNDATION-026 |
-| `L0/Liveness.lean` | The termination, progress, and liveness core: traces, terminal outcomes, termination classes, ranking functions, progress levels, fairness profiles, temporal obligations | FOUNDATION-028 |
+| `L0/Liveness.lean` | The termination, progress, and liveness core: traces, terminal outcomes, termination classes, ranking functions, progress levels, fairness profiles, temporal obligations, timed execution with Zeno risk, abstraction realization, compositional progress contracts | FOUNDATION-028 |
 | `L0/LivenessCheck.lean` | The liveness certificate and verdict layer: counterexamples, termination/liveness/bounded certificates, result classification, case studies | FOUNDATION-028 |
-| `L0/Concurrency.lean` | Execution agents, event ordering (program order, synchronizes-with, happens-before), memory-model profiles, race detection, counterexamples, deterministic scheduling | FOUNDATION-029 |
-| `L0/Distributed.lean` | Nodes, channels, messages, vector clocks, FIFO and causal delivery, consistency by candidate verification, fault classification, quorums | FOUNDATION-030 |
-| `L0/Protocol.lean` | Protocol state machines, step determinism, reachability and invariants, temporal contracts, refinement, and the reference session protocol | FOUNDATION-031 |
-| `L0/Security.lean` | Security labels and the lattice, threats, principals, flow checking, declassification, taint, noninterference, side channels | FOUNDATION-032 |
+| `L0/Concurrency.lean` | Execution agents, event ordering (program order, synchronizes-with, happens-before), memory-model profiles, per-location modification orders and coherence, race detection, memory-violation scans, ownership and capability transfer, conflict serializability, counterexamples, deterministic scheduling | FOUNDATION-029 |
+| `L0/Distributed.lean` | Nodes, channels, messages, vector clocks, FIFO and causal delivery, consistency by candidate verification, fault classification, quorums, two-phase commit with blocking honesty | FOUNDATION-030 |
+| `L0/Protocol.lean` | Protocol state machines, step determinism, reachability and invariants, temporal contracts, refinement, participant roles, action contracts, collect-discovery candidates, and the reference session protocol | FOUNDATION-031 |
+| `L0/Security.lean` | Security labels and the lattice, threats, principals, flow checking, declassification, taint, noninterference, side channels, memory/privilege authority, availability contracts, concurrent and distributed obligations, collect discovery | FOUNDATION-032 |
 | `L0/Privacy.lean` | Personal-data classification, provenance, purposes, consent, retention, the authorization decision, subject requests, risk classes, privacy contracts | FOUNDATION-033 |
-| `L0/Reliability.lean` | Fault taxonomy, injection, watchdogs, checkpoints, recovery, redundancy and failover, accounting, degradation, resilience claims | FOUNDATION-034 |
+| `L0/Reliability.lean` | Fault taxonomy, injection, watchdogs, checkpoints, recovery, redundancy and failover, accounting, degradation, data integrity, durability contracts, resilience claims | FOUNDATION-034 |
 
 Every module carries a CEP&CC file header (see `docs/standards-adaptation.md`) and a component document under `docs/` following `doc standard.md`.
 
@@ -99,6 +99,7 @@ The derivability calculus `Deriv` (design.md 4) is the reference semantics of ke
 - `Soundness.check_deterministic` and `Soundness.checkStep_deterministic`: the kernel decision is a pure function of its inputs (design.md 8.5).
 - `Stdlib.classify_total`: the trust classifier produces exactly the five classes of design.md 11.
 - Across the specification chain: typing determinism (higher-order and calculus layers), counter monotonicity and partition identities (collection, reports, generation), span ordering and parse invariants (LST), witness-completeness of algebraic structures, verifier determinism and exact charging (expressions, complexity, machine, ISA), memory-safety rejection cases, lifecycle and scheduler legality, solver determinism and the external-witness check, TCB honesty (blocked while obligations are open), adequacy-gated model claims, no-link-no-lifting composition, and the ownership single-owner invariant.
+- From the 028-034 fidelity additions: `livClassifyTimed_zeno_isolated` (a Zeno-flagged run supports neither a divergence nor a completion conclusion), `livComposeProgress_circular_never_composes` (a wait-for cycle never composes), `twoPcVerdict_blocked_ne_established` (a blocked two-phase-commit run is never an established-safety verdict), and `secDiscovery_candidates_unverified` (discovered security candidates verify nothing by themselves).
 
 Where a general theorem needs machinery beyond Lean core at 0.1, the module states the invariant as a runtime checker plus representative-case proofs, following the honest-obligation pattern; each such case is listed in the module's Known Limitations.
 

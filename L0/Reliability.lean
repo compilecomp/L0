@@ -24,6 +24,7 @@ CEP:COST: relInjectFault, relExecuteRecovery, and relFailover are
 CEP:EVIDENCE: design.md L0-FOUNDATION-034 Sections 4 (taxonomy, 4.6
   duration/persistence with correlated independence), 5 (fault occurrence:
   trigger, effects; activation semantics), 6-11, 13, 16, 20, 22, 23, 26,
+  8.3 (data integrity), 8.4 (durability),
   30; module theorems and examples.
 -/
 
@@ -530,5 +531,82 @@ example :
     relVerdictOfModel [relSampleCorrelatedUnjustified] = .faultModelIncomplete
       ∧ relVerdictOfModel [relSampleTransient, relSampleCorrelated] = .unknown :=
   ⟨rfl, rfl⟩
+
+/-! ## Data integrity and durability (spec §8.3, §8.4) -/
+
+/-- The data-integrity obligations that must hold despite faults and
+recovery (spec §8.3): no unauthorized modification, no silent corruption,
+no invalid state transitions, no inconsistent committed records, and no
+loss of acknowledged durable data within the declared durability
+contract. Memory, state, and distributed-consistency semantics remain
+governed by FOUNDATION-010, FOUNDATION-026, and FOUNDATION-030. -/
+inductive RelIntegrity where
+  | unauthorizedModification
+  | silentCorruption
+  | invalidStateTransition
+  | inconsistentCommittedRecords
+  | acknowledgedDataLoss
+deriving DecidableEq, Repr
+
+/-- Recovered-run integrity evidence (spec §8.3): which integrity
+violations the post-recovery validation observed. -/
+structure RelIntegrityEvidence where
+  unauthorizedModsObserved : Bool
+  silentCorruptionObserved : Bool
+  invalidTransitionsObserved : Bool
+  inconsistentRecordsObserved : Bool
+  acknowledgedDataLost : Bool
+deriving DecidableEq, Repr
+
+/-- The integrity verdict (spec §8.3): the explicit list of violated
+obligations; an empty list is the integrity-established outcome, and
+every obligation is reported rather than collapsed into one flag. -/
+def relIntegrityViolations (e : RelIntegrityEvidence) : List RelIntegrity :=
+  (if e.unauthorizedModsObserved then [.unauthorizedModification] else [])
+    ++ (if e.silentCorruptionObserved then [.silentCorruption] else [])
+    ++ (if e.invalidTransitionsObserved then [.invalidStateTransition] else [])
+    ++ (if e.inconsistentRecordsObserved then [.inconsistentCommittedRecords]
+      else [])
+    ++ (if e.acknowledgedDataLost then [.acknowledgedDataLoss] else [])
+
+/-- The durability contract (spec §8.4): what constitutes a committed
+operation, the persistence boundary, the failure classes considered, and
+the permitted recovery-point loss. A durability claim is supported only
+when the contract names all three declared elements and the failure
+classes; an unnamed element leaves the claim unsupported rather than
+implicitly covered. -/
+structure RelDurability where
+  committedOperation : String
+  persistenceBoundary : String
+  failureClasses : List String
+  permittedRecoveryPointLoss : Nat
+deriving DecidableEq, Repr
+
+/-- Whether a durability contract is complete enough to support a claim
+(spec §8.4). -/
+def relDurabilitySupported (d : RelDurability) : Bool :=
+  !d.committedOperation.isEmpty
+    && !d.persistenceBoundary.isEmpty
+    && !d.failureClasses.isEmpty
+
+/-- Representative cases (spec §8.3, §8.4): a clean recovery reports no
+integrity violations, a corrupting recovery reports the corruption, and
+a durability contract without failure classes supports no claim. -/
+example :
+    relIntegrityViolations
+      { unauthorizedModsObserved := false, silentCorruptionObserved := false
+        invalidTransitionsObserved := false, inconsistentRecordsObserved := false
+        acknowledgedDataLost := false } = []
+    ∧ relIntegrityViolations
+      { unauthorizedModsObserved := false, silentCorruptionObserved := true
+        invalidTransitionsObserved := false, inconsistentRecordsObserved := false
+        acknowledgedDataLost := false } = [.silentCorruption]
+    ∧ !relDurabilitySupported
+      { committedOperation := "append", persistenceBoundary := "wal"
+        failureClasses := [], permittedRecoveryPointLoss := 0 }
+    ∧ relDurabilitySupported
+      { committedOperation := "append", persistenceBoundary := "wal"
+        failureClasses := ["crash"], permittedRecoveryPointLoss := 0 } :=
+  ⟨rfl, rfl, rfl, rfl⟩
 
 end L0

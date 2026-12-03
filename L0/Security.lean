@@ -3,31 +3,31 @@ CEP:WHAT: The L0 security semantics (L0-FOUNDATION-032): the
   security label lattice over levels and compartments; protected
   assets, security domains, threat models, principals, authority;
   labeled data with explicit flow edges; no-read-up/no-write-down
-  flow checking; statement-level flow checking with the program-counter
-  join for implicit flows; principled declassification; noninterference over
-  a deterministic two-run experiment; taint with integrity dual;
-  side-channel classification; security verdicts.
+  flow checking with the program-counter join for implicit flows;
+  principled declassification; noninterference over a deterministic
+  two-run experiment; taint with integrity dual; side-channel
+  classification; memory/privilege authority; availability contracts;
+  concurrent and distributed security checks; collect discovery;
+  security verdicts.
 CEP:WHY: design.md L0-FOUNDATION-032 requires claims to be formal
   properties over a declared threat and observation model: no
   read-up, no write-down, declassification only with reason and
-  authority, low-equal runs and equal low observations, and flow
-  analysis that accounts for data and control dependencies
-  (PO-032-008), so a secret guard taints assignments in both branches.
-CEP:CLASS: CC
+  authority, low-equal runs and equal low observations, so a
+  secret guard taints assignments in both branches.
+CEP:CLASS: CEP-2
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; explicit verdicts; unknown is never
   silently classified as secure; no panics.
 CEP:ASSUMES: Lean 4 core only; compartments are membership bit
   vectors; two-run experiment deterministic, termination-insensitive.
-CEP:COST: join/meet O(compartments); flowCheck O(edges);
-  pcFlowCheck O(statements); niSearch O(fuel); taint combine
-  O(transformations).
-CEP:EVIDENCE: design.md L0-FOUNDATION-032 secs. 2-10, 18.4, 21
-  (PO-032-001..018, implicit-flow coverage PO-032-008), 24 inv. 1-19;
-  theorems SecLabel.join_comm/join_idem, flowCheck_deterministic/
-  rejectsReadUp, flow_noUnauthorizedFlow, pcFlowCheck_deterministic,
-  declassifyGate_requiresAuthority, NI_noninterference,
-  niCheck_deterministic.
+CEP:COST: join/meet O(compartments); flowCheck O(edges); pcFlowCheck
+  O(statements); niSearch O(fuel); remaining checks O(records).
+CEP:EVIDENCE: design.md L0-FOUNDATION-032 secs. 2-10, 11, 13, 14, 18.4,
+  19, 21 (PO-032-001..018, implicit-flow coverage PO-032-008), 24 inv.
+  1-19; theorems SecLabel.join_comm/join_idem,
+  flowCheck_deterministic/rejectsReadUp, flow_noUnauthorizedFlow,
+  pcFlowCheck_deterministic, declassifyGate_requiresAuthority,
+  NI_noninterference, niCheck_deterministic, secDiscovery_candidates_unverified.
 -/
 
 import L0.Basic
@@ -793,5 +793,166 @@ example :
             knowledge := [], control := [], resources := [], goals := ["exfiltrate"],
             limits := [], interference := .independent }
         = .unknown := ⟨rfl, rfl⟩
+
+/-! ## Memory, capability, and privilege authority (spec §11) -/
+
+/-- The memory-access authority obligations (spec §11.1): every protected
+memory operation is justified by valid lifetime, correct bounds, required
+permissions, correct ownership or borrowing, and the applicable security
+policy. A numeric address alone establishes no authority; FOUNDATION-010
+remains authoritative for the capability record itself. -/
+structure SecMemAuthority where
+  objId : Nat
+  lifetimeValid : Bool
+  boundsOk : Bool
+  permsOk : Bool
+  ownershipOk : Bool
+  policyOk : Bool
+deriving DecidableEq, Repr
+
+/-- Whether every authority obligation holds (spec §11.1). -/
+def SecMemAuthority.ok (a : SecMemAuthority) : Bool :=
+  a.lifetimeValid && a.boundsOk && a.permsOk && a.ownershipOk
+    && a.policyOk
+
+/-- A privilege transition between domains (spec §11.2): entering a
+privilege domain requires explicit authorization by the declared
+authority; an unauthorized transition is a security violation, never an
+implicit escalation. -/
+structure SecPrivilegeStep where
+  originDomain : Nat
+  targetDomain : Nat
+  authorized : Bool
+deriving DecidableEq, Repr
+
+/-- Privilege-transition legality (spec §11.2). -/
+def secPrivilegeStepOk (s : SecPrivilegeStep) : Bool :=
+  s.originDomain == s.targetDomain || s.authorized
+
+/-! ## Availability and resource security (spec §13) -/
+
+/-- An availability contract (spec §13.1): eventual or bounded response to
+authorized requests, under declared failure and load conditions.
+Availability is a security property, not ordinary performance. -/
+structure SecAvailability where
+  bounded : Bool
+  bound : Nat
+  failureAndLoadDeclared : Bool
+deriving DecidableEq, Repr
+
+/-- Whether an availability contract is checkable (spec §13.1): the
+failure and load conditions must be declared, and a bounded contract
+must carry a positive bound; an unbounded `eventually` claim stays a
+liveness-shaped obligation, never a bounded guarantee. -/
+def SecAvailability.checkable (a : SecAvailability) : Bool :=
+  a.failureAndLoadDeclared && (!a.bounded || 0 < a.bound)
+
+/-- Availability under resource exhaustion (spec §13): exhaustion inside
+the declared failure and load conditions does not void the contract;
+exhaustion outside them is a violation of the availability claim. -/
+inductive SecResourceVerdict where
+  | serviceMaintained
+  | exhausted
+deriving DecidableEq, Repr
+
+def secAvailabilityUnderExhaustion (_a : SecAvailability)
+    (exhaustionDeclared : Bool) : SecResourceVerdict :=
+  if exhaustionDeclared then .serviceMaintained else .exhausted
+
+/-! ## Security under concurrency and distribution (spec §14) -/
+
+/-- Concurrent-security obligations (spec §14.1): race-free authorization,
+atomic security-sensitive state changes, safe privilege transitions, a
+consistent access-control state, and no authorization time-of-check/
+time-of-use gap — a correct sequential authorization check may become
+unsafe when the checked state changes before the protected operation. -/
+structure SecConcurrentChecks where
+  raceFreeAuthorization : Bool
+  atomicSensitiveUpdates : Bool
+  safePrivilegeTransitions : Bool
+  consistentAccessControlState : Bool
+  noToctou : Bool
+deriving DecidableEq, Repr
+
+/-- Whether every concurrent-security obligation holds (spec §14.1). -/
+def SecConcurrentChecks.ok (c : SecConcurrentChecks) : Bool :=
+  c.raceFreeAuthorization && c.atomicSensitiveUpdates
+    && c.safePrivilegeTransitions && c.consistentAccessControlState
+    && c.noToctou
+
+/-- Distributed-security obligations (spec §14.2): identity across nodes,
+declared trust boundaries, service authentication, and message
+authenticity are declared per boundary; FOUNDATION-030 provides the
+distributed semantics underneath. -/
+structure SecDistributedChecks where
+  identityAcrossNodes : Bool
+  trustBoundariesDeclared : Bool
+  serviceAuthentication : Bool
+  messageAuthenticity : Bool
+deriving DecidableEq, Repr
+
+/-- Whether every distributed-security obligation holds (spec §14.2). -/
+def SecDistributedChecks.ok (d : SecDistributedChecks) : Bool :=
+  d.identityAcrossNodes && d.trustBoundariesDeclared
+    && d.serviceAuthentication && d.messageAuthenticity
+
+/-! ## Security discovery through collect (spec §19) -/
+
+/-- A security discovery candidate (spec §19): an information flow, an
+authorization path, an execution trace, or a privilege transition
+surfaced by `collect`, carried with the query kind and the evidence of
+the proposal. Candidates are unverified data, never conclusions. -/
+structure SecCandidate where
+  kind : String
+  detail : String
+  evidence : String
+deriving DecidableEq, Repr
+
+/-- A security discovery report (spec §19): candidates stay data beside
+the verified model, never merged into it. -/
+inductive SecDiscovery where
+  | none
+  | candidates (cs : List SecCandidate)
+deriving DecidableEq, Repr
+
+/-- Verified status of a security discovery report (spec §19): only an
+empty report is verified; candidates are verified only by running them
+through the flow checker, the authority gates, and the dedicated
+checkers of this module. -/
+def secDiscoveryVerified : SecDiscovery → Bool
+  | .none => true
+  | .candidates _ => false
+
+/-- Discovered security candidates are never verified by the discovery
+itself (spec §19). -/
+theorem secDiscovery_candidates_unverified (cs : List SecCandidate) :
+    secDiscoveryVerified (.candidates cs) = false := rfl
+
+/-- Representative cases (spec §11, §13, §14, §19): a fully justified
+memory authority holds while one missing obligation fails it; an
+unauthorized privilege escalation is rejected; an undeclared exhaustion
+is a violation; a TOCTOU gap voids the concurrent obligations; a
+nonempty discovery report is unverified. -/
+example :
+    SecMemAuthority.ok ⟨1, true, true, true, true, true⟩
+    ∧ !SecMemAuthority.ok ⟨1, true, true, true, false, true⟩
+    ∧ !secPrivilegeStepOk ⟨0, 1, false⟩
+    ∧ secPrivilegeStepOk ⟨0, 1, true⟩
+    ∧ SecAvailability.checkable ⟨true, 5, true⟩
+    ∧ !SecAvailability.checkable ⟨true, 0, true⟩
+    ∧ secAvailabilityUnderExhaustion ⟨true, 5, true⟩ true
+      = .serviceMaintained
+    ∧ secAvailabilityUnderExhaustion ⟨true, 5, true⟩ false = .exhausted
+    ∧ !SecConcurrentChecks.ok
+      { raceFreeAuthorization := true, atomicSensitiveUpdates := true
+        safePrivilegeTransitions := true
+        consistentAccessControlState := true, noToctou := false }
+    ∧ SecDistributedChecks.ok
+      { identityAcrossNodes := true, trustBoundariesDeclared := true
+        serviceAuthentication := true, messageAuthenticity := true }
+    ∧ !secDiscoveryVerified (.candidates
+      [{ kind := "information_flows", detail := "secret to public"
+         evidence := "collect query" }]) := by
+  decide
 
 end L0

@@ -2,7 +2,7 @@
 
 ## Abstract
 
-The termination, progress, and liveness core model (design.md L0-FOUNDATION-028): execution traces with classified terminal outcomes, termination classes as data, ranking functions with step-decrease obligations and bounded-steps checking, progress levels with livelock and starvation detection, fairness profiles with weak, strong, and bounded schedule checks, and temporal obligations over finite traces. Inputs are the explicit step relations, traces, and lassos described below; outputs are the deterministic checkers, classifications, and theorems listed.
+The termination, progress, and liveness core model (design.md L0-FOUNDATION-028): execution traces with classified terminal outcomes, termination classes as data, ranking functions with step-decrease obligations and bounded-steps checking, progress levels with livelock and starvation detection, fairness profiles with weak, strong, and bounded schedule checks, temporal obligations over finite traces, timed-execution classification with Zeno risk and observed time divergence, abstraction realization with transfer obligations, and compositional progress contracts with wait-for cycles. Inputs are the explicit step relations, traces, and lassos described below; outputs are the deterministic checkers, classifications, and theorems listed.
 
 ## Formal Definitions
 
@@ -23,6 +23,17 @@ The termination, progress, and liveness core model (design.md L0-FOUNDATION-028)
 - `LivLasso` — `structure LivLasso where stem cycle : List LivConfig`; `livCheckLivelock (step : LivConfig → LivConfig → Bool) (goal : LivConfig → Bool) (l : LivLasso) : Bool` and `livCheckStarvation (step) (goal eligible : LivConfig → Bool) (l : LivLasso) : Bool` check witness lassos.
 - `LivObligation` — `inductive LivObligation | safety | liveness | boundedLiveness (bound : Nat) | next | until (q : Bool) | release (q : Bool)`: safety demands the predicate always (G), liveness eventually (F), bounded within the bound, next at the next configuration (X), until and release with the second predicate flag (U, R).
 - `livEvalObligation (p : LivConfig → Bool) (t : LivTrace) : LivObligation → Bool` — deterministic finite-trace evaluation; a liveness failure on a finite trace is only a bounded failure (028-I5).
+- `LivTimedStep` — `structure LivTimedStep where dst : LivConfig, time : Nat`: one timed execution step carrying the physical completion time.
+- `LivTimedClass` — `inductive LivTimedClass | divergent | zenoRisk | excessiveTime | blocked | normalCompletion`: the real-time distinctions of spec 11.4 — an infinite execution with unbounded elapsed time, an infinite execution within bounded elapsed time, a finite execution over the declared budget, a blocked execution, and normal termination.
+- `livClassifyTimed (steps : List LivTimedStep) (infinite blockedNow : Bool) (timeBudget : Nat) : LivTimedClass` — classifies a timed run; an infinite run whose observed elapsed time stays within the budget is `zenoRisk`, never `divergent` (`livClassifyTimed_zeno_isolated`).
+- `livTimeDivergenceObserved (thresholds : List Nat) (steps : List LivTimedStep) : Bool` — the lim t_i = ∞ condition checked against declared thresholds over the observed prefix; evidence, never proof.
+- `livRealizeCycle (abs : LivConfig → Nat) (step : LivConfig → LivConfig → Bool) (goal : LivConfig → Bool) (cycle : List Nat) (states : List LivConfig) : Option (List LivConfig)` — realization of an abstract goal-free cycle over concrete states; no realization means the witness is spurious or unresolved and it is never reported as a concrete counterexample (spec 13.6).
+- `livAbstractionPreserves (abs) (goal) (abstractGoal) (states) : Bool` — every explored concrete configuration and its abstract state agree on the checked property (spec 13.6).
+- `livAbstractTransferable (abs) (step) (goal) (abstractGoal) (cycle) (states) : Bool` — an abstract verdict transfers only when the goal is preserved over the explored set and the witness realizes concretely; a finite abstract model is not an exact model of an infinite-state target.
+- `LivAdvanceNeed` — `inductive LivAdvanceNeed | synchronization | messageDelivery | sharedResource | schedulerFairness | environmentAssumption | dependencyProgress`: the advancing conditions of spec 13.7.
+- `LivProgressContract` — `structure LivProgressContract where component : String, guarantees : List LivProgressLevel, needs supplies : List LivAdvanceNeed, waitsFor : List String`: a component progress contract.
+- `livReachable (edges : List LivProgressContract) : Nat → String → String → Bool` — fuel-bounded reachability over the wait-for graph; callers pass the contract count plus one, covering every simple cycle.
+- `LivComposition` — `inductive LivComposition | composes | needsSupply (missing : List LivAdvanceNeed) | circularWait`: the compositional verdict; `livComposeProgress (environment : List LivAdvanceNeed) (wants : List LivProgressContract) : LivComposition` detects wait-for cycles first and otherwise requires every advancing condition to be supplied (`livComposeProgress_circular_never_composes`).
 
 ## Algorithm
 
@@ -36,6 +47,9 @@ Checkers take the step relation and goal predicates as parameters. `rankRemainin
 4. Ranking measure vectors decrease per the declared structure on every covered step (`rankStepsDecrease`), and decrease bounds the remaining steps (`rankRemainingSteps`).
 5. Livelock detection requires a nonterminal, connected, non-progressing cycle (`livCheckLivelock`); starvation detection requires progress for others while the goal is never reached (`livCheckStarvation`).
 6. Temporal obligations (safety G, liveness F, bounded, next X, until U, release R) evaluate deterministically over finite traces (`livEvalObligation`).
+7. A Zeno-flagged run supports neither a divergence nor a completion conclusion (`livClassifyTimed_zeno_isolated`); observed threshold divergence is evidence only.
+8. An abstract witness transfers to the concrete level only with goal preservation and a concrete realization (`livAbstractTransferable`); spurious witnesses are never reported as concrete counterexamples.
+9. A detected wait-for cycle never composes (`livComposeProgress_circular_never_composes`); a component's progress guarantee is void when the system can prevent its advancing conditions.
 
 ## Integration Points
 
@@ -49,3 +63,6 @@ Cross-module API consumed by L0.LivenessCheck: `LivTrace.linked (t : LivTrace) :
 - Progress and livelock checks are witness-based over explicit finite paths; exhaustive unbounded search is the certificate layer's bounded work (see L0.LivenessCheck).
 - Probabilistic and custom-verified fairness kinds are carried as data; `fairCheckSchedule` cannot decide them from a deterministic lasso and reports them unsupported rather than silently accepting them.
 - The until and release operators carry the second predicate as a Bool flag evaluated alongside the primary predicate; nested temporal formulas are future work.
+- Timed classification compares observed elapsed time against one declared budget; full timed-automata semantics and continuous-time reasoning are future work.
+- Abstraction realization searches the explored concrete set only; automated counterexample-guided refinement is future work.
+- Wait-for cycle detection is fuel-bounded reachability over declared contract edges; contracts must declare their waits-for edges honestly.

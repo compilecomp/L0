@@ -4,8 +4,10 @@ CEP:WHAT: The L0 termination, progress, and liveness core model
   termination classes as data (may, must, conditional, strategic, bounded),
   ranking functions with step-decrease obligations and bounded-steps
   checking, progress levels with livelock and starvation detection, fairness
-  profiles with weak, strong, and bounded schedule checks, and temporal
-  obligations over finite traces.
+  profiles with weak, strong, and bounded schedule checks, temporal
+  obligations over finite traces, timed-execution classification with Zeno
+  risk and observed time divergence, abstraction realization and transfer
+  obligations, and compositional progress contracts with wait-for cycles.
 CEP:WHY: design.md L0-FOUNDATION-028 requires verifying temporal guarantees
   against explicit execution models: no system may be certified as
   terminating, live, or fair merely because execution appears to continue
@@ -19,8 +21,8 @@ CEP:ASSUMES: Lean 4 core only; checkers take the step relation and goal
 CEP:COST: rankRemainingSteps is O(steps); fairness checks are O(schedule);
   livelock and starvation checks are O(trace^2) over explicit paths.
 CEP:EVIDENCE: design.md L0-FOUNDATION-028 sections 3.2, 4.1-4.5, 5.3, 6.1,
-  6.3, 7.2-7.5, 9.1-9.5, 11.1; invariants 028-I1..028-I12; module
-  theorems and examples.
+  6.3, 7.2-7.5, 9.1-9.5, 11.1, 11.4, 13.4-13.7; invariants 028-I1..028-I12;
+  module theorems and examples.
 -/
 
 import L0.Basic
@@ -528,5 +530,182 @@ def livEvalObligation (p : LivConfig → Bool) (t : LivTrace) :
         | c :: rest => qflag || (p c && releaseFrom rest)
       releaseFrom (t.start :: t.steps.map (fun s => s.dst))
 
+/-! ## Real-time progress: Zeno behavior and time divergence (spec §11.4) -/
+
+/-- One timed execution step (spec §11.4): the destination configuration
+plus the physical time at which the transition completes. -/
+structure LivTimedStep where
+  dst : LivConfig
+  time : Nat
+deriving DecidableEq, Repr
+
+/-- Timed-execution classification (spec §11.4): real-time verification
+must distinguish an infinite execution with unbounded elapsed time, an
+infinite execution within bounded elapsed time (Zeno behavior), a finite
+execution that consumed excessive time, an execution that becomes
+blocked, and normal termination. -/
+inductive LivTimedClass where
+  | divergent
+  | zenoRisk
+  | excessiveTime
+  | blocked
+  | normalCompletion
+deriving DecidableEq, Repr
+
+/-- Classification of a timed run (spec §11.4): `steps` is the observed
+prefix, `infinite` records that the execution model continues beyond the
+prefix (a lasso witness), `blockedNow` says the run currently has no
+enabled transition, and `timeBudget` is the declared real-time budget.
+An infinite run whose observed elapsed time stays within the budget is
+classified as Zeno risk, never as divergent: within the observation
+window the elapsed time is bounded, and a real-time progress conclusion
+requires the declared time-divergence condition instead. -/
+def livClassifyTimed (steps : List LivTimedStep)
+    (infinite blockedNow : Bool) (timeBudget : Nat) : LivTimedClass :=
+  if steps.isEmpty then
+    if blockedNow then .blocked else .normalCompletion
+  else
+    let elapsed := (steps.map (fun s => s.time)).foldl max 0
+    if blockedNow then .blocked
+    else if !infinite then
+      if timeBudget < elapsed then .excessiveTime else .normalCompletion
+    else if timeBudget < elapsed then .divergent else .zenoRisk
+
+/-- A Zeno-flagged run supports neither a divergence conclusion nor a
+completion conclusion (spec §11.4): the classification isolates the
+risk until the target's time model establishes time divergence. -/
+theorem livClassifyTimed_zeno_isolated (steps : List LivTimedStep)
+    (budget : Nat)
+    (h : livClassifyTimed steps true false budget = .zenoRisk) :
+    livClassifyTimed steps true false budget ≠ .divergent
+      ∧ livClassifyTimed steps true false budget ≠ .normalCompletion := by
+  rw [h]
+  exact ⟨by simp, by simp⟩
+
+/-- Observed time divergence (spec §11.4): the requirement
+lim t_i = ∞ is checked against declared thresholds; over a finite
+prefix the check reports only that every threshold is exceeded by some
+observed timestamp. This is evidence, never proof — an unbounded
+divergence claim must come from the target's time model, and the
+`zenoRisk` classification stands until it does. -/
+def livTimeDivergenceObserved (thresholds : List Nat)
+    (steps : List LivTimedStep) : Bool :=
+  thresholds.all (fun k => steps.any (fun s => k ≤ s.time))
+
+/-! ## Abstraction and refinement (spec §13.6) -/
+
+/-- Realization of an abstract witness (spec §13.6): an abstract
+goal-free cycle over abstract states is realized when every abstract
+state has a concrete candidate — goal-free and nonterminal — among the
+explored concrete states, and the candidates link into a connected
+closed cycle. When no realization is found the abstract witness is
+spurious or unresolved and is never reported as a concrete
+counterexample. -/
+def livRealizeCycle (abs : LivConfig → Nat)
+    (step : LivConfig → LivConfig → Bool)
+    (goal : LivConfig → Bool) (cycle : List Nat)
+    (states : List LivConfig) : Option (List LivConfig) :=
+  let cands := cycle.map (fun a =>
+    states.find? (fun c => abs c == a && !goal c && c.terminal.isNone))
+  if cands.all Option.isSome then
+    let cs := cands.map (fun o => o.getD ⟨0, 0⟩)
+    if livPathConnected step cs && livCycleConnected step cs then some cs
+    else none
+  else none
+
+/-- Goal preservation of an abstraction over the explored set
+(spec §13.6): every concrete configuration and its abstract state agree
+on the checked property, so the property direction survives refinement
+in both directions. -/
+def livAbstractionPreserves (abs : LivConfig → Nat)
+    (goal : LivConfig → Bool) (abstractGoal : Nat → Bool)
+    (states : List LivConfig) : Bool :=
+  states.all (fun c => goal c == abstractGoal (abs c))
+
+/-- A finite abstract model is not an exact model of an infinite-state
+target (spec §13.6): an abstract verdict is transferable only when the
+abstraction preserves the goal over the explored set and the witness
+realizes concretely; otherwise the result is reported at the abstract
+level with its correspondence obligation open. -/
+def livAbstractTransferable (abs : LivConfig → Nat)
+    (step : LivConfig → LivConfig → Bool)
+    (goal : LivConfig → Bool) (abstractGoal : Nat → Bool)
+    (cycle : List Nat) (states : List LivConfig) : Bool :=
+  livAbstractionPreserves abs goal abstractGoal states
+  && (livRealizeCycle abs step goal cycle states).isSome
+
+/-! ## Compositional liveness (spec §13.7) -/
+
+/-- An advancing condition a component needs before it can make the
+promised progress (spec §13.7): synchronization, message delivery,
+shared resources, scheduler fairness, environmental assumptions, or the
+progress of another component. -/
+inductive LivAdvanceNeed where
+  | synchronization
+  | messageDelivery
+  | sharedResource
+  | schedulerFairness
+  | environmentAssumption
+  | dependencyProgress
+deriving DecidableEq, Repr
+
+/-- A component progress contract (spec §13.7): the progress levels the
+component guarantees, the advancing conditions it needs, the conditions
+it supplies to others, and the components it waits for. -/
+structure LivProgressContract where
+  component : String
+  guarantees : List LivProgressLevel
+  needs : List LivAdvanceNeed
+  supplies : List LivAdvanceNeed
+  waitsFor : List String
+deriving DecidableEq, Repr
+
+/-- Reachability over the wait-for graph with an explicit fuel bound
+(spec §13.7): whether `target` is reachable from `start` along
+`waitsFor` edges. The fuel bounds the search; callers pass the contract
+count plus one, which covers every simple cycle. -/
+def livReachable (edges : List LivProgressContract) :
+    Nat → String → String → Bool
+  | 0, _, _ => false
+  | fuel + 1, start, target =>
+    let nexts := match edges.find? (fun c => c.component == start) with
+      | some c => c.waitsFor
+      | none => []
+    nexts.any (fun n => n == target || livReachable edges fuel n target)
+
+/-- Compositional progress verdict (spec §13.7): a component's
+eventual-progress guarantee composes into a system guarantee only when
+every advancing condition it needs is supplied by the declared
+environment or by another component. A wait-for cycle blocks
+composition outright — a system that can prevent the conditions required
+for a component to advance voids that component's guarantee. -/
+inductive LivComposition where
+  | composes
+  | needsSupply (missing : List LivAdvanceNeed)
+  | circularWait
+deriving DecidableEq, Repr
+
+/-- Compose component progress contracts into a system verdict
+(spec §13.7): circular waiting is detected first (a contract that can
+reach itself along wait-for edges); otherwise every unmet advancing
+condition is collected and composition succeeds only when none remain. -/
+def livComposeProgress (environment : List LivAdvanceNeed)
+    (wants : List LivProgressContract) : LivComposition :=
+  let supplies := wants.foldl (fun acc w => acc ++ w.supplies) environment
+  let missing := wants.foldl (fun acc w =>
+    acc ++ w.needs.filter (fun n => !supplies.contains n)) []
+  let cycle := wants.any (fun w =>
+    livReachable wants (wants.length + 1) w.component w.component)
+  if cycle then .circularWait
+  else if missing.isEmpty then .composes else .needsSupply missing
+
+/-- A detected wait-for cycle never composes (spec §13.7): circular
+waiting and successful composition are disjoint verdicts. -/
+theorem livComposeProgress_circular_never_composes
+    (environment : List LivAdvanceNeed) (wants : List LivProgressContract)
+    (h : livComposeProgress environment wants = .circularWait) :
+    livComposeProgress environment wants ≠ .composes := by
+  rw [h]
+  simp
 
 end L0

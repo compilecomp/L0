@@ -4,12 +4,14 @@ CEP:WHAT: The L0 protocol verification architecture (L0-FOUNDATION-031):
   deterministic step returning classified verdicts, trace replay and
   acceptance, fuel-bounded reachability with replay-validated counterexamples,
   inductive invariant checking, finite-trace temporal contracts with a
-  four-valued fairness-dependent verdict, and bounded refinement.
+  four-valued fairness-dependent verdict, bounded refinement, participant
+  role rules, action pre/postcondition contracts, and collect-discovery
+  candidates carried as unverified data.
 CEP:WHY: design.md L0-FOUNDATION-031 requires protocols to be treated as
   formally constrained interactions over time: explicit enabling conditions
   per transition, invalid transitions classified rather than collapsed (§5.3),
   liveness reported fairness-dependent, and every violation checkable.
-CEP:CLASS: CC
+CEP:CLASS: CEP-2
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; every analysis returns an explicit verdict,
   option, or counterexample record; no panics, no partial functions.
@@ -21,9 +23,9 @@ CEP:COST: psmStep, psmReplay, psmTraceAccept are O(transitions * trace length);
   psmAcceptedTracesUpTo and psmRefines are O(events^(fuel+1)); ptcEval is
   O(trace length).
 CEP:EVIDENCE: design.md L0-FOUNDATION-031 sections 2, 4, 5, 7, 8, 9, 12, 15,
-  16, 22 and obligations PO-031-001..PO-031-005, PO-031-014 (message validity
-  beyond the modeled fragment remains a Known Limitation); module theorems
-  and examples.
+  16, 22 and obligations PO-031-001..PO-031-005, PO-031-014, and the
+  requirement list items 3, 8, 14 (message validity beyond the modeled
+  fragment remains a Known Limitation); module theorems and examples.
 -/
 
 import L0.Basic
@@ -780,5 +782,96 @@ retry-then-reject trace that the no-retry implementation forbids; the
 offending trace is reported as evidence (design.md §12, §16). -/
 example : psmRefines psmSessionMachine psmSessionNoRetry psmEventTags 4
     = .refineViolation [psmEvInit, psmEvAuth, psmEvRetry, psmEvReject] := by decide
+
+/-! ## Participants and role rules (spec requirement 8) -/
+
+/-- A protocol participant (spec §8): identity, role, declared
+permissions, and responsibilities within the modeled scope. -/
+structure PsmParticipant where
+  ident : String
+  role : String
+  permissions : List String
+deriving DecidableEq, Repr
+
+/-- A role rule (spec §8): one participant's authority to emit one event
+of the machine's event alphabet. -/
+structure PsmRoleRule where
+  participant : String
+  event : Nat
+deriving DecidableEq, Repr
+
+/-- Role checking (spec requirement 8, invalid-sequence detection 6): every
+emission of a traced run must come from a participant whose role rule
+authorizes the event; unauthorized emissions are invalid interaction
+sequences even when the machine step itself succeeds. -/
+def psmRolesOk (rules : List PsmRoleRule) (emitted : List (String × Nat)) : Bool :=
+  emitted.all (fun p => rules.any (fun r => r.participant == p.1 && r.event == p.2))
+
+/-! ## Action preconditions and postconditions (spec requirement 3) -/
+
+/-- An action contract (spec requirement 3): the precondition a state must
+satisfy before the action fires and the postcondition the following state
+must satisfy. Pairs whose precondition fails are outside the action's
+scope and impose no obligation. -/
+structure PsmActionContract (σ : Type) where
+  pre : σ → Bool
+  post : σ → Bool
+
+/-- Action-contract scan (spec requirement 3): violations are consecutive
+state pairs where the precondition holds and the postcondition fails on
+the successor. -/
+def psmActionViolations (c : PsmActionContract σ) : List σ → List (σ × σ)
+  | [] => []
+  | [_] => []
+  | s1 :: s2 :: rest =>
+    let tail := psmActionViolations c (s2 :: rest)
+    if c.pre s1 && !c.post s2 then (s1, s2) :: tail else tail
+
+/-! ## Protocol discovery through collect (spec requirement 14) -/
+
+/-- A discovered protocol candidate (spec requirement 14): a transition
+proposed by `collect` over a declared search domain, carried with the
+source that proposed it and the evidence of the proposal. -/
+structure PsmCandidate where
+  event : Nat
+  source : String
+  evidence : String
+deriving DecidableEq, Repr
+
+/-- A discovery report (spec requirement 14): candidates are carried as
+data alongside the verified machine, never merged into it. -/
+inductive PsmDiscovery where
+  | noCandidates
+  | candidates (cs : List PsmCandidate)
+deriving DecidableEq, Repr
+
+/-- Verified status of a discovery report (spec requirement 14): only an
+empty report is verified; discovered candidates are unverified conclusions
+until independently checked through the machine's well-formedness,
+determinism, and invariant machinery. -/
+def psmDiscoveryVerified : PsmDiscovery → Bool
+  | .noCandidates => true
+  | .candidates _ => false
+
+/-- Discovered candidates are never verified by the discovery itself
+(spec requirement 14). -/
+theorem psmDiscovery_candidates_unverified (cs : List PsmCandidate) :
+    psmDiscoveryVerified (.candidates cs) = false := rfl
+
+/-- Representative cases (spec requirements 3, 6, 8, 14): authorized and
+unauthorized emissions, an in-scope postcondition violation, and the
+unverified status of a nonempty discovery report. -/
+example :
+    psmRolesOk [{ participant := "client", event := psmEvAuth }]
+        [("client", psmEvAuth)]
+    ∧ !psmRolesOk [{ participant := "client", event := psmEvAuth }]
+        [("client", psmEvGrant)]
+    ∧ psmActionViolations { pre := fun s : Nat => s > 0, post := fun s => s > 1 }
+        [1, 0] = [(1, 0)]
+    ∧ psmActionViolations { pre := fun s : Nat => s > 0, post := fun s => s > 1 }
+        [0, 2] = []
+    ∧ !psmDiscoveryVerified (.candidates
+        [{ event := psmEvRetry, source := "collect", evidence := "search" }]) :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end L0
