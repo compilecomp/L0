@@ -36,7 +36,10 @@ jobs:
       - name: Documentation sections follow doc standard.md
         run: |
           fail=0
-          for f in docs/TypeCheck.md docs/Rules.md docs/Cert.md docs/Axiom.md docs/Diag.md docs/Env.md docs/Parser.md docs/Kernel.md docs/Soundness.md docs/Stdlib.md docs/Tests.md docs/Basic.md docs/Smoke.md; do
+          for f in docs/*.md; do
+            if [ "$f" = "docs/standards-adaptation.md" ]; then
+              continue
+            fi
             for sec in "## Abstract" "## Formal Definitions" "## Algorithm" "## Invariants" "## Integration Points" "## Known Limitations"; do
               if ! grep -qF "$sec" "$f"; then
                 echo "$f missing section: $sec"

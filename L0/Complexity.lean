@@ -1,13 +1,12 @@
 /- CEP:FILE: L0/Complexity.lean
-CEP:WHAT: The computational model, resource semantics, and complexity space of
-  L0 (L0-FOUNDATION-006) plus the multidimensional complexity profile of the
-  design.md complexity-space continuation: cost bound expressions with a
-  polynomial-shape checker, the primitive registry with declared cost
-  contracts, the deterministic machine step that charges exactly the declared
-  cost, distinct work and space meters with monotonicity, faults, certified
-  complexity claims, and the six-axis profile (work, dependency depth,
-  parallel width, space, communication, parallel time) with region
-  classification.
+CEP:WHAT: The computational model, resource semantics, and complexity space of L0
+  (L0-FOUNDATION-006) plus the multidimensional complexity profile of the design.md
+  complexity-space continuation: cost bound expressions with a polynomial-shape
+  checker, the primitive registry with declared cost contracts, the deterministic
+  machine step that charges exactly the declared cost, distinct work and space
+  meters with monotonicity, faults, certified complexity claims, and the six-axis
+  profile (work, dependency depth, parallel width, space, communication, parallel
+  time) with region classification.
 CEP:WHY: design.md requires machine transition semantics, enforceable
   primitive contracts, explicit resource accounting, and complexity claims
   carried by evidence; the continuation document requires a regional,
@@ -16,11 +15,10 @@ CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: Total deterministic functions; Option/Except Fault for fallible
   operations; unknown-cost primitives fault instead of executing; no panics.
-CEP:ASSUMES: Lean 4 core only; declared cost contracts are data: the module
-  enforces exact charging against the registry, not the truth of the declared
-  bounds. The spec does not claim polynomial-time algorithms for NP-complete
-  problems exist; this module formalizes accounting and claim certification,
-  not such claims.
+CEP:ASSUMES: Lean 4 core only; declared cost contracts are data: the module enforces
+  exact charging against the registry, not the truth of the declared bounds. The
+  spec does not claim polynomial-time algorithms for NP-complete problems exist;
+  this module formalizes accounting and claim certification, not such claims.
 CEP:COST: polyShape is O(size of bound expression); machineStep is O(1) plus
   the registry lookup; profileRegion is O(1); claimCheck is O(size of claim).
 CEP:EVIDENCE: design.md L0-FOUNDATION-006 (all sections) and the complexity

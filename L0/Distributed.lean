@@ -3,10 +3,9 @@ CEP:WHAT: The L0 distributed-systems model (L0-FOUNDATION-030): nodes with
   roles and local vector clocks, directed channels with explicit ordering
   policies, messages with counter-minted unique identities, send, deliver,
   and crash event logs linked by message identity, vector-clock tick and
-  merge, FIFO and causal delivery checkers, consistency checking by
-  candidate verification (linearizability, sequential, causal, eventual),
-  event-level fault classification (crash, omission, Byzantine), R/W quorum
-  intersection, and verdict records.
+  merge, FIFO and causal delivery checkers, consistency by candidate
+  verification (linearizability, sequential, causal, eventual), event-level
+  fault classification (crash, omission, Byzantine), R/W quorums, verdicts.
 CEP:WHY: design.md L0-FOUNDATION-030 requires that distributed claims are
   verified against explicit communication, ordering, failure, and
   consistency semantics: no ordering or delivery guarantee is inferred from
@@ -18,8 +17,7 @@ CEP:FAILURE: Total functions; communication steps return either an updated
   Bool-valued over finite data; no panics.
 CEP:ASSUMES: Lean 4 core only; the model is a total function over explicit
   system, log, and history records; network and failure assumptions remain
-  visible and conditional (030-I10); no global physical clock is assumed
-  (030-I3).
+  visible and conditional (030-I10); no global physical clock (030-I3).
 CEP:COST: distSend and distDeliver are O(log); fifoCheck is O(log^2);
   causalDeliveryCheck is O(log^3); linCheck and seqCheck are O(n^3) worst
   case plus O(n^2) replay; eventualCheck is O(messages * nodes * log);

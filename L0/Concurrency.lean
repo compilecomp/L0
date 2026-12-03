@@ -4,9 +4,8 @@ CEP:WHAT: The L0 concurrency semantics, memory-model profiles, and race
   event log, the event record, ordering relations (program order,
   synchronizes-with, happens-before as a computed transitive closure,
   read-from), memory-order profiles (sequential, acquire-release, relaxed)
-  as data consulted by the checks, the data-race predicate, checker, and
-  verdicts, deterministic interleaving scheduling, and counterexample
-  trace records.
+  as data consulted by the checks, the data-race predicate, checker,
+  verdicts, deterministic scheduling, and counterexample records.
 CEP:WHY: design.md L0-FOUNDATION-029 requires that concurrent programs be
   verified against explicit ordering relations and an explicit memory
   model: races are conflicting cross-agent accesses not ordered by

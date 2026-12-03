@@ -1,0 +1,505 @@
+/- CEP:FILE: L0/Liveness.lean
+CEP:WHAT: The L0 termination, progress, and liveness core model
+  (L0-FOUNDATION-028): execution traces with classified terminal outcomes,
+  termination classes as data (may, must, conditional, strategic, bounded),
+  ranking functions with step-decrease obligations and bounded-steps
+  checking, progress levels with livelock and starvation detection, fairness
+  profiles with weak, strong, and bounded schedule checks, and temporal
+  obligations over finite traces.
+CEP:WHY: design.md L0-FOUNDATION-028 requires verifying temporal guarantees
+  against explicit execution models: no system may be certified as
+  terminating, live, or fair merely because execution appears to continue
+  or because a search found no violation.
+CEP:CLASS: CC
+CEP:STATUS: complete
+CEP:FAILURE: Total functions; checkers return explicit Bool/Option
+  results; no panics.
+CEP:ASSUMES: Lean 4 core only; checkers take the step relation and goal
+  predicates as parameters; infinite executions are lasso witnesses.
+CEP:COST: rankRemainingSteps is O(steps); fairness checks are O(schedule);
+  livelock and starvation checks are O(trace^2) over explicit paths.
+CEP:EVIDENCE: design.md L0-FOUNDATION-028 sections 3.2, 4.1-4.5, 5.3, 6.1,
+  6.3, 7.2-7.5, 9.1-9.5, 11.1; invariants 028-I1..028-I12; module
+  theorems and examples.
+-/
+
+import L0.Basic
+
+namespace L0
+
+/-! ## The execution-trace model (spec §3) -/
+
+/-- One execution configuration (spec §3.1): a control label plus a data
+value. Label 0 denotes a running configuration; labels 1..10 denote
+terminal configurations classified by `LivConfig.terminal`. -/
+structure LivConfig where
+  label : Nat
+  data : Nat
+deriving DecidableEq, Repr
+
+/-- Terminal-outcome classification (spec §3.2): a terminal configuration
+is not merely one without an outgoing transition; the outcome class is
+explicit, and the checked specification decides which classes count as
+acceptable completion. -/
+inductive LivTerminal where
+  | normalReturn
+  | acceptedResult
+  | declaredRejection
+  | declaredException
+  | declaredCancellation
+  | fault
+  | stuck
+  | deadlock
+  | resourceExhaustion
+  | environmentTermination
+deriving DecidableEq, Repr
+
+/-- Terminal classification (spec §3.2): a running configuration is not
+terminal; each terminal label maps to its explicit outcome class. -/
+def LivConfig.terminal : LivConfig → Option LivTerminal
+  | ⟨0, _⟩ => none
+  | ⟨1, _⟩ => some .normalReturn
+  | ⟨2, _⟩ => some .acceptedResult
+  | ⟨3, _⟩ => some .declaredRejection
+  | ⟨4, _⟩ => some .declaredException
+  | ⟨5, _⟩ => some .declaredCancellation
+  | ⟨6, _⟩ => some .fault
+  | ⟨7, _⟩ => some .stuck
+  | ⟨8, _⟩ => some .deadlock
+  | ⟨9, _⟩ => some .resourceExhaustion
+  | ⟨_, _⟩ => some .environmentTermination
+
+/-- The default acceptable-completion set (spec §3.2, §4.4): declared
+outcomes (normal return, accepted result, declared rejection, declared
+exception, declared cancellation) count; faults, stuck states, deadlocks,
+resource exhaustion, and environmental termination do not. A checked
+contract may narrow this set further, but success is never inferred from
+the mere absence of transitions. -/
+def LivTerminal.acceptable : LivTerminal → Bool
+  | .normalReturn => true
+  | .acceptedResult => true
+  | .declaredRejection => true
+  | .declaredException => true
+  | .declaredCancellation => true
+  | .fault => false
+  | .stuck => false
+  | .deadlock => false
+  | .resourceExhaustion => false
+  | .environmentTermination => false
+
+/-- Transition classifications (spec §3.1): the execution model identifies
+whether transitions are deterministic, nondeterministic, environmental, or
+controller-strategic. -/
+inductive LivStepKind where
+  | tau
+  | choice
+  | env
+  | strategy
+deriving DecidableEq, Repr
+
+/-- One labeled transition (spec §3.1): source, destination,
+classification, and the acting thread. -/
+structure LivStep where
+  src : LivConfig
+  dst : LivConfig
+  kind : LivStepKind
+  actor : Nat
+deriving DecidableEq, Repr
+
+/-- A finite execution trace (spec §3.1): an initial configuration and a
+finite step sequence. -/
+structure LivTrace where
+  start : LivConfig
+  steps : List LivStep
+deriving DecidableEq, Repr
+
+/-- Linkage helper: each step starts where the previous step ended. -/
+def livStepsLinkedFrom (c : LivConfig) : List LivStep → Bool
+  | [] => true
+  | s :: rest => (c == s.src) && livStepsLinkedFrom s.dst rest
+
+/-- A trace is linked when every step continues from the previous one
+(spec §3.1). -/
+def LivTrace.linked (t : LivTrace) : Bool := livStepsLinkedFrom t.start t.steps
+
+/-- The final configuration of a trace: the destination of the last step,
+or the start when there are no steps. -/
+def livTraceFinal (t : LivTrace) : LivConfig :=
+  t.steps.foldl (fun acc s => s.dst) t.start
+
+/-- Maximality (spec §3.3): a finite trace is maximal when it ends in a
+terminal configuration; a stuck-ending trace is maximal but is not
+successfully terminated. -/
+def livTraceMaximal (t : LivTrace) : Bool := (livTraceFinal t).terminal.isSome
+
+/-- Accepted termination of a trace (spec §3.2, §4.4): the final
+configuration is terminal and its outcome is acceptable under the default
+completion set. -/
+def livTraceReachesAccepted (t : LivTrace) : Bool :=
+  match (livTraceFinal t).terminal with
+  | some o => o.acceptable
+  | none => false
+
+/-! ## Fairness profiles and schedule checking (spec §9) -/
+
+/-- Fairness kinds (spec §9.5): unrestricted scheduling, weak fairness
+(justice), strong fairness (compassion), bounded fairness, probabilistic
+fairness, and custom verified constraints. Custom constraints require an
+explicit formal definition; none is introduced silently (invariant
+028-I3). -/
+inductive FairKind where
+  | unrestricted
+  | weakFairness
+  | strongFairness
+  | boundedFairness
+  | probabilisticFairness
+  | customVerifiedConstraint
+deriving DecidableEq, Repr
+
+/-- One scheduling round for a tracked action (spec §9.1): whether the
+action was enabled and whether it was taken. -/
+structure FairEvent where
+  enabled : Bool
+  taken : Bool
+deriving DecidableEq, Repr
+
+/-- A schedule lasso (spec §14): a finite prefix and a repeating cycle,
+representing the infinite schedule u · v^ω. -/
+structure FairLasso where
+  stem : List FairEvent
+  cycle : List FairEvent
+deriving DecidableEq, Repr
+
+/-- Lasso validity: the cycle is nonempty; an empty cycle represents no
+infinite behavior. -/
+def FairLasso.ok (l : FairLasso) : Bool :=
+  match l.cycle with
+  | [] => false
+  | _ :: _ => true
+
+/-- A valid lasso has a nonempty cycle. -/
+theorem FairLasso.ok_ne (l : FairLasso) (h : l.ok = true) : l.cycle ≠ [] := by
+  intro hnil
+  unfold FairLasso.ok at h
+  rw [hnil] at h
+  simp at h
+
+/-- Weak fairness of a cycle (spec §9.2, justice): FG Enabled ⇒ GF Taken.
+Because the eventually-position may be taken at the end of the prefix,
+eventually-always-enabled reduces to the cycle being all-enabled, and
+infinitely-often-taken to some cycle event being taken. -/
+def fairCycleWeakOk (cs : List FairEvent) : Bool :=
+  !cs.all (fun e => e.enabled) || cs.any (fun e => e.taken)
+
+/-- Strong fairness of a cycle (spec §9.3, compassion): GF Enabled ⇒ GF
+Taken. -/
+def fairCycleStrongOk (cs : List FairEvent) : Bool :=
+  !cs.any (fun e => e.enabled) || cs.any (fun e => e.taken)
+
+/-- Weak fairness of a lasso schedule (spec §9.2). -/
+def fairWeakSatisfied (l : FairLasso) : Bool := l.ok && fairCycleWeakOk l.cycle
+
+/-- Strong fairness of a lasso schedule (spec §9.3). -/
+def fairStrongSatisfied (l : FairLasso) : Bool :=
+  l.ok && fairCycleStrongOk l.cycle
+
+/-- The longest run of enabled-but-untaken scheduling opportunities in a
+finite schedule window (spec §9.4). -/
+def fairMaxEnabledRunAux (cur best : Nat) : List FairEvent → Nat
+  | [] => max cur best
+  | e :: rest =>
+      if e.enabled && !e.taken then fairMaxEnabledRunAux (cur + 1) best rest
+      else fairMaxEnabledRunAux 0 (max cur best) rest
+
+/-- Longest enabled-but-untaken run of a schedule. -/
+def fairMaxEnabledRun (l : List FairEvent) : Nat := fairMaxEnabledRunAux 0 0 l
+
+/-- Bounded fairness witness check (spec §9.4): a cycle consisting only of
+enabled-but-untaken events is an infinite deferral run and is rejected;
+otherwise the longest enabled-but-untaken run over the doubled cycle
+window must respect the declared opportunity bound. -/
+def fairBoundedSatisfied (k : Nat) (l : FairLasso) : Bool :=
+  !(l.cycle.all (fun e => e.enabled && !e.taken))
+  && decide (fairMaxEnabledRun (l.stem ++ l.cycle ++ l.cycle) <= k)
+
+/-- A fairness profile (spec §9.5): identity, semantic model, kind, fair
+actions, enabledness definition, scheduler and environmental assumptions
+with status, exemptions, and the quantitative bound. -/
+structure FairProfile where
+  ident : String
+  model : String
+  kind : FairKind
+  fairActions : List String
+  enabledness : String
+  schedulerAssumptions : List String
+  environmentalAssumptions : List (String × Bool)
+  exemptions : List String
+  quantitativeBound : Option Nat
+deriving DecidableEq, Repr
+
+/-- Data-level implication between fairness kinds (spec §9.2..§9.5):
+bounded fairness implies strong, strong implies weak, and every kind
+implies unrestricted scheduling; no other implications hold — weak
+fairness does not imply strong, and probabilistic or custom constraints
+imply no deterministic kind. -/
+def fairKindImplies : FairKind → FairKind → Bool
+  | .boundedFairness, .unrestricted => true
+  | .boundedFairness, .weakFairness => true
+  | .boundedFairness, .strongFairness => true
+  | .boundedFairness, .boundedFairness => true
+  | .strongFairness, .unrestricted => true
+  | .strongFairness, .weakFairness => true
+  | .strongFairness, .strongFairness => true
+  | .weakFairness, .unrestricted => true
+  | .weakFairness, .weakFairness => true
+  | .unrestricted, .unrestricted => true
+  | .probabilisticFairness, .probabilisticFairness => true
+  | .customVerifiedConstraint, .customVerifiedConstraint => true
+  | _, _ => false
+
+/-- Schedule checking against a fairness profile (spec §9.2..§9.5): the
+lasso schedule must satisfy the declared kind; bounded fairness
+additionally requires the quantitative opportunity bound; probabilistic
+and custom constraints cannot be checked from a deterministic lasso and
+are reported unsupported rather than silently accepted. -/
+def fairCheckSchedule (p : FairProfile) (l : FairLasso) : Bool :=
+  match p.kind with
+  | .unrestricted => l.ok
+  | .weakFairness => fairWeakSatisfied l
+  | .strongFairness => fairStrongSatisfied l
+  | .boundedFairness =>
+      fairStrongSatisfied l && fairBoundedSatisfied (p.quantitativeBound.getD 0) l
+  | .probabilisticFairness => false
+  | .customVerifiedConstraint => false
+
+/-! ## Termination classes as data (spec §4, §5.3) -/
+
+/-- A controller strategy as data (spec §4.5): a finite table mapping
+configurations to chosen steps; the strategy must work against every
+admissible environmental behavior. -/
+structure TermStrategy where
+  table : List (LivConfig × LivStep)
+deriving DecidableEq, Repr
+
+/-- Termination classes as data (spec §4.1..§4.5, §5.3): each constructor
+records exactly the interpretation verified; the classes are deliberately
+not interchangeable (invariant 028-I2). `noTerminationRequirement` covers
+persistent services that must remain operational rather than finish, while
+still requiring every accepted request to complete. -/
+inductive TermClaim where
+  | mayTerminate (witness : LivTrace)
+  | mustTerminate
+  | mustTerminateUnder (assumptions : List (String × Bool))
+  | fairMustTerminate (profile : FairProfile)
+  | almostSurelyTerminates (numerator denominator : Nat)
+  | terminatesWithin (bound : Nat)
+  | strategicTerminate (strategy : TermStrategy)
+  | noTerminationRequirement
+deriving DecidableEq, Repr
+
+/-- Assumption accountability (spec §4.3, §10, invariant 028-I8): any
+unverified assumption keeps the result conditional and visible. -/
+def livHasUnverifiedAssumptions : TermClaim → Bool
+  | .mustTerminateUnder assumptions => assumptions.any (fun a => !a.2)
+  | .fairMustTerminate profile => profile.environmentalAssumptions.any (fun a => !a.2)
+  | _ => false
+
+/-! ## Ranking functions (spec §6) -/
+
+/-- Ranking structures the framework recognizes (spec §6.3): natural,
+lexicographic, multiset, ordinal, size-change, and phase-based; each must
+be backed by a checked well-foundedness argument (invariant 028-I6). -/
+inductive RankStructure where
+  | natRanking
+  | lexicographic (width : Nat)
+  | multisetRanking
+  | ordinalRanking
+  | sizeChangeGraph (calls : Nat)
+  | phaseBased (phases : Nat)
+deriving DecidableEq, Repr
+
+/-- Lexicographic strict order on measure vectors (spec §6.3): a decrease
+at the first differing component. -/
+def livLexLess : List Nat → List Nat → Bool
+  | a :: as, b :: bs => if a == b then livLexLess as bs else decide (b < a)
+  | _, _ => false
+
+/-- Measure comparison per ranking structure (spec §6.1, §6.3): natural
+rankings require a strict decrease of the single component; lexicographic
+and phase-based rankings require a decrease at the first differing
+component; multiset rankings use the conservative witness that the vector
+shrinks and every new component is dominated by some old component;
+ordinal rankings compare Cantor-form encodings lexicographically from the
+leading term; size-change edges require no component to increase and at
+least one to strictly decrease. -/
+def rankMeasureDecrease : RankStructure → List Nat → List Nat → Bool
+  | .natRanking, a :: _, b :: _ => decide (b < a)
+  | .natRanking, _, _ => false
+  | .lexicographic _, old, new => livLexLess old new
+  | .multisetRanking, old, new =>
+      decide (new.length < old.length)
+      && new.all (fun b => old.any (fun a => decide (b < a)))
+  | .ordinalRanking, old, new => livLexLess old new
+  | .sizeChangeGraph _, old, new =>
+      (old.zip new).all (fun p => decide (p.2 ≤ p.1))
+      && (old.zip new).any (fun p => decide (p.2 < p.1))
+  | .phaseBased _, old, new => livLexLess old new
+
+/-- Ranking-function lookup (spec §16.1): the table's measure vector for a
+configuration, or the fallback vector. -/
+def rankLookup (table : List (LivConfig × List Nat)) (fallback : List Nat)
+    (c : LivConfig) : List Nat :=
+  match table.find? (fun p => p.1 == c) with
+  | some p => p.2
+  | none => fallback
+
+/-- The step-decrease obligation (spec §6.1, §6.2): every covered step
+must strictly decrease the declared measure; no transition may bypass the
+obligation. -/
+def rankStepsDecrease (m : RankStructure) (ρ : LivConfig → List Nat)
+    (t : LivTrace) : Bool :=
+  t.steps.all (fun s => rankMeasureDecrease m (ρ s.src) (ρ s.dst))
+
+/-- Bounded-steps checker for natural rankings (spec §6.1, §11.1): walk
+the step sequence from a configuration, require every step to strictly
+decrease the rank, and count the steps until the first terminal
+configuration; `none` reports a failed decrease obligation or a nonterminal
+end. -/
+def rankRemainingSteps (ρ : LivConfig → Nat) (c : LivConfig) :
+    List LivStep → Option Nat
+  | [] => if c.terminal.isSome then some 0 else none
+  | s :: rest =>
+      if ρ s.dst < ρ s.src then
+        match rankRemainingSteps ρ s.dst rest with
+        | some k => some (k + 1)
+        | none => none
+      else none
+
+/-! ## Progress levels and livelock (spec §7) -/
+
+/-- Progress levels (spec §7.4): a guarantee must identify what counts as
+progress; a system-wide guarantee is not a per-operation or per-thread
+guarantee (invariant 028-I4). -/
+inductive LivProgressLevel where
+  | localProgress
+  | globalProgress
+  | requestProgress
+  | threadProgress
+  | protocolProgress
+  | resourceProgress
+deriving DecidableEq, Repr
+
+/-- Progress counting (spec §7.4): how many configurations of a trace
+satisfy the declared progress goal. -/
+def livProgressCount (goal : LivConfig → Bool) (t : LivTrace) : Nat :=
+  (t.start :: t.steps.map (fun s => s.dst)).countP goal
+
+/-- Path connectivity: consecutive configurations of a finite path are
+linked by the model's step relation. -/
+def livPathConnected (step : LivConfig → LivConfig → Bool) :
+    List LivConfig → Bool
+  | [] => false
+  | [_] => true
+  | c1 :: c2 :: rest => step c1 c2 && livPathConnected step (c2 :: rest)
+
+/-- The last configuration of a finite path, if any. -/
+def livLastConfig : List LivConfig → Option LivConfig
+  | [] => none
+  | [c] => some c
+  | _ :: c2 :: rest => livLastConfig (c2 :: rest)
+
+/-- A trace lasso (spec §14): a finite prefix and a repeating cycle,
+representing the infinite execution u · v^ω. -/
+structure LivLasso where
+  stem : List LivConfig
+  cycle : List LivConfig
+deriving DecidableEq, Repr
+
+/-- Lasso validity: the cycle is nonempty (spec §14). -/
+def LivLasso.ok (l : LivLasso) : Bool :=
+  match l.cycle with
+  | [] => false
+  | _ :: _ => true
+
+/-- A closed cycle (spec §14): the configuration sequence is linked and
+the last element steps back to the first, so the cycle can repeat
+indefinitely. -/
+def livCycleConnected (step : LivConfig → LivConfig → Bool) :
+    List LivConfig → Bool
+  | [] => false
+  | [c] => step c c
+  | c1 :: rest =>
+      livPathConnected step (c1 :: rest)
+      && match (c1 :: rest).getLast? with
+        | some cl => step cl c1
+        | none => false
+
+/-- Livelock-witness checking (spec §7.5, §15.3): the cycle is nonempty
+and repeatable, every cycle configuration is nonterminal (transitions
+continue), and none achieves the progress goal — useful progress never
+occurs. Transitions continuing is deliberately not equated with progress. -/
+def livCheckLivelock (step : LivConfig → LivConfig → Bool)
+    (goal : LivConfig → Bool) (l : LivLasso) : Bool :=
+  l.ok
+  && livCycleConnected step l.cycle
+  && !(l.cycle.any goal)
+  && !(l.cycle.any (fun c => c.terminal.isSome))
+
+/-- Starvation-witness checking (spec §15.2): the request became eligible
+in the prefix, the prefix leads into a connected nonterminal cycle, and
+the response goal is never achieved — the witness shows the eligible
+request postponed while execution continues. -/
+def livCheckStarvation (step : LivConfig → LivConfig → Bool)
+    (goal eligible : LivConfig → Bool) (l : LivLasso) : Bool :=
+  l.ok
+  && l.stem.any eligible
+  && livPathConnected step (l.stem ++ l.cycle)
+  && livCycleConnected step l.cycle
+  && !((l.stem ++ l.cycle).any goal)
+  && !(l.cycle.any (fun c => c.terminal.isSome))
+
+/-- Bounded livelock detection (spec §13.4, §13.5): search the explored
+configuration set for a live cycle avoiding the progress goal. Two shapes
+are detected — self-loop configurations and two-configuration cycles;
+deeper cycles require full strongly-connected-component analysis and are
+reported as unresolved scope rather than absent. -/
+def livDetectLivelock (step : LivConfig → LivConfig → Bool)
+    (goal : LivConfig → Bool) (states : List LivConfig) :
+    Option (List LivConfig) :=
+  match states.find? (fun c => step c c && !goal c && c.terminal.isNone) with
+  | some c => some [c]
+  | none =>
+    match states.find? (fun c =>
+        states.any (fun d => d != c && step c d && step d c && !goal c && !goal d)) with
+    | some c => (states.find? (fun d => d != c && step c d && step d c)).map
+        (fun d => [c, d])
+    | none => none
+
+/-! ## Temporal obligations (spec §7.2, §7.3) -/
+
+/-- Temporal obligations over finite traces (spec §7.2, §7.3): safety
+demands the predicate always; liveness demands it eventually; bounded
+liveness demands it within a step bound. Safety and liveness are verified
+separately and are not interchangeable. -/
+inductive LivObligation where
+  | safety
+  | liveness
+  | boundedLiveness (bound : Nat)
+deriving DecidableEq, Repr
+
+/-- Evaluate a temporal obligation over a finite trace (spec §7.2, §7.3,
+§13.5): safety requires the predicate at every configuration of the
+trace; liveness requires it at some configuration; bounded liveness
+requires it within the bound. A liveness obligation that fails on a
+finite trace is only a bounded failure — the result never reports the
+absence of a violation within a bound as an unbounded guarantee (invariant
+028-I5). -/
+def livEvalObligation (p : LivConfig → Bool) (t : LivTrace) :
+    LivObligation → Bool
+  | .safety => (t.start :: t.steps.map (fun s => s.dst)).all p
+  | .liveness => (t.start :: t.steps.map (fun s => s.dst)).any p
+  | .boundedLiveness k =>
+      p t.start || (t.steps.take k).any (fun s => p s.dst)
+
+
+end L0

@@ -15,8 +15,9 @@ The repository formalizes, in dependency order:
 5. L0-FOUNDATION-006 (and the complexity-space continuation): the computational model with declared primitive cost contracts, exact charging, certified complexity claims, and the six-axis complexity profile with regional classification.
 6. L0-FOUNDATION-007/008/009: the abstract machine, its transition semantics and fault taxonomy, and the formal ISA with field-level encoding and instruction semantics.
 7. L0-FOUNDATION-010/011: the capability-based memory-safety model and the runtime, ABI, and program lifecycle.
-8. L0-FOUNDATION-016 through 019: the verification engine's obligation ledger and verdicts, state-space exploration with counterexamples, the SAT decision procedure with the external-solver trust boundary, and the certificate envelope with its checking pipeline and kernel TCB obligations.
+8. L0-FOUNDATION-016 through 020: the verification engine's obligation ledger and verdicts, state-space exploration with counterexamples, the SAT decision procedure with the external-solver trust boundary, and the certificate envelope with its checking pipeline, kernel TCB inventory, soundness levels, exclusions, and proof-obligation registry.
 9. L0-FOUNDATION-021 through 026: model adequacy and target correspondence, the multi-level verification lattice, adapter and translation boundaries, the operational semantics of an imperative core, specification coverage with behavioral closure, and the ownership-typed state and dependency model.
+10. L0-FOUNDATION-028 through 034: termination, progress, liveness, and fairness with certificates and counterexamples; concurrency semantics, memory-model profiles, and race verification; distributed systems semantics, message passing, vector clocks, consistency checking, fault classification, and quorums; protocol state machines with temporal contracts, refinement, and a reference session protocol; security labels, information flow, declassification, taint, and noninterference; privacy governance with consent, purpose limitation, retention, subject requests, and privacy contracts; and reliability with fault models, checkpoints, recovery, redundancy, and resilience claims. (L0-FOUNDATION-012, 013, 014, 015, and 027 are referenced by other specifications but have no specification bodies in design.md at this version.)
 
 ## Build
 
@@ -72,18 +73,26 @@ Exit codes follow standards.md 50.1: 0 success, 1 failed expectations or rejecte
 | `L0/Verify.lean` | Verification engine: targets, adapters, the obligation ledger, verdicts, engine-kernel trust separation | FOUNDATION-016 |
 | `L0/Explore.lean` | Transition systems, fuel-bounded exploration, counterexample traces, safety claims | FOUNDATION-017 |
 | `L0/SmT.lean` | CNF formulas, the DPLL-style decision procedure, witness checking, the external-solver trust boundary | FOUNDATION-018 |
-| `L0/CertKernel.lean` | Certificate envelopes, the checking pipeline, kernel soundness obligations, role separation | FOUNDATION-019/020 |
+| `L0/CertKernel.lean` | Certificate envelopes, the checking pipeline, strict outcomes, the TCB inventory and trust classes, kernel exclusions, soundness levels, the kernel proof-obligation registry, role separation | FOUNDATION-019/020 |
 | `L0/SemModel.lean` | Model adequacy, target correspondence, the verification-level lattice, refinement links, composition | FOUNDATION-021/022 |
 | `L0/Adapters.lean` | Frontend adapters, translation steps and chains, provenance, the representation boundary | FOUNDATION-023 |
 | `L0/ProgSem.lean` | Small-step operational semantics of an imperative core, big-step expression evaluation, the store contract | FOUNDATION-024 |
 | `L0/Coverage.lean` | The coverage matrix, honest completeness classification, behavioral-closure claims | FOUNDATION-025 |
 | `L0/StateMem.lean` | Ownership-typed state, the permission lattice, ownership transfer, borrowing, dependency graphs | FOUNDATION-026 |
+| `L0/Liveness.lean` | The termination, progress, and liveness core: traces, terminal outcomes, termination classes, ranking functions, progress levels, fairness profiles, temporal obligations | FOUNDATION-028 |
+| `L0/LivenessCheck.lean` | The liveness certificate and verdict layer: counterexamples, termination/liveness/bounded certificates, result classification, case studies | FOUNDATION-028 |
+| `L0/Concurrency.lean` | Execution agents, event ordering (program order, synchronizes-with, happens-before), memory-model profiles, race detection, counterexamples, deterministic scheduling | FOUNDATION-029 |
+| `L0/Distributed.lean` | Nodes, channels, messages, vector clocks, FIFO and causal delivery, consistency by candidate verification, fault classification, quorums | FOUNDATION-030 |
+| `L0/Protocol.lean` | Protocol state machines, step determinism, reachability and invariants, temporal contracts, refinement, and the reference session protocol | FOUNDATION-031 |
+| `L0/Security.lean` | Security labels and the lattice, threats, principals, flow checking, declassification, taint, noninterference, side channels | FOUNDATION-032 |
+| `L0/Privacy.lean` | Personal-data classification, provenance, purposes, consent, retention, the authorization decision, subject requests, risk classes, privacy contracts | FOUNDATION-033 |
+| `L0/Reliability.lean` | Fault taxonomy, injection, watchdogs, checkpoints, recovery, redundancy and failover, accounting, degradation, resilience claims | FOUNDATION-034 |
 
 Every module carries a CEP&CC file header (see `docs/standards-adaptation.md`) and a component document under `docs/` following `doc standard.md`.
 
 ## Proofs
 
-The derivability calculus `Deriv` (design.md 4) is the reference semantics of kernel acceptance. The proven theorems include:
+The derivability calculus `Deriv` (design.md 4) is the reference semantics of kernel acceptance. Across the specification chain the proven theorems additionally include: happens-before and profile materiality for races, message-identity uniqueness, merge commutativity, quorum intersection and candidate-based consistency decisions, protocol step determinism and invariant soundness, label join laws, flow rejection, authority-gated declassification, consent-window rejection, authorization determinism, no-processing-without-purpose, rollback restoration, accounting monotonicity, and resilience-claim soundness. The proven theorems include:
 
 - `Rules.apply_sound`: a successful registered rule application over derivable premises yields a derivable conclusion (design.md 8.4 at rule level).
 - `Soundness.check_deterministic` and `Soundness.checkStep_deterministic`: the kernel decision is a pure function of its inputs (design.md 8.5).
