@@ -1,29 +1,31 @@
 /- CEP:FILE: L0/Concurrency.lean
 CEP:WHAT: The L0 concurrency semantics, memory-model profiles, and race
   verification model (L0-FOUNDATION-029): execution agents over a shared
-  event log, the event record, ordering relations (program order,
-  synchronizes-with, happens-before as a computed transitive closure,
-  read-from), memory-order profiles (sequential, acquire-release, relaxed)
-  as data consulted by the checks, the data-race predicate, checker,
-  verdicts, deterministic scheduling, and counterexample records.
+  event log with the spec's event kinds, ordering relations (program order,
+  synchronizes-with, computed happens-before, read-from), memory-order
+  profiles, the data-race checker, the wait-for graph with fuel-bounded
+  deadlock cycle detection, deterministic scheduling, and counterexamples.
 CEP:WHY: design.md L0-FOUNDATION-029 requires that concurrent programs be
   verified against explicit ordering relations and an explicit memory
   model: races are conflicting cross-agent accesses not ordered by
-  happens-before, and no sequential-consistency assumption is implicit.
+  happens-before; no sequential-consistency assumption is implicit; wait-for
+  cycles indicate potential deadlock without claiming reachability.
 CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; checkers return explicit verdict and
   counterexample records; no panics.
 CEP:ASSUMES: Lean 4 core only; the model is a total function over finite
-  event logs; happens-before is computed by bounded repeated composition
-  (log-length rounds) rather than an unbounded fixpoint search.
-CEP:COST: concHb/concHbP run at most n rounds of relation composition
-  over n log events (O(n^2) entries per round; a full materialization is
-  O(n^3) work per round, O(n^4) total, not memoized); concRacePairs is
-  O(n^2) pair checks, each recomputing happens-before; concReadFrom is
-  O(n) per call; schedPick and schedStep are O(ready).
-CEP:EVIDENCE: design.md L0-FOUNDATION-029 invariants 029-I1..029-I12;
-  module theorems and examples.
+  event logs; happens-before is computed by bounded repeated composition,
+  not an unbounded fixpoint; the cycle check is fuel-bounded.
+CEP:COST: concHb/concHbP run at most n rounds of relation composition over
+  n log events (a full materialization is O(n^3) per round, not memoized);
+  concRacePairs is O(n^2) pair checks, each recomputing happens-before;
+  concReadFrom is O(n); waitForGraph is O(n^2); concHasWaitCycle is
+  O(edges * fuel); schedPick and schedStep are O(ready).
+CEP:EVIDENCE: design.md L0-FOUNDATION-029 sections 3 (event kinds), 4
+  (ordering), 5 (profiles), 7 (locks), 8 (races), 12 (wait-for graphs and
+  deadlock), 17 (counterexamples), 19 (result classification);
+  invariants 029-I1..029-I12; module theorems and examples.
 -/
 
 import L0.Basic
@@ -37,11 +39,23 @@ structure ConcAgentId where
   id : Nat
 deriving DecidableEq, Repr
 
-/-- The kind of a concurrency event. -/
+/-- The kind of a concurrency event, toward the spec's event-kind list
+(spec 3): plain reads and writes, atomic accesses and atomic
+read-modify-writes, fences, lock acquire and release, thread start and
+terminate, memory allocate and free, fork and join, and synchronous
+send and receive. -/
 inductive ConcEventKind where
   | read
   | write
   | atomic
+  | atomicRMW
+  | fence
+  | lockAcquire
+  | lockRelease
+  | threadStart
+  | threadTerminate
+  | memAllocate
+  | memFree
   | fork
   | join
   | syncSend
@@ -92,12 +106,14 @@ def concEv (k : ConcEventKind) (a l v s : Nat) : ConcEvent :=
 def concPo (log : ConcLog) (i j : Nat) : Bool :=
   (concGet log i).agent == (concGet log j).agent && decide (i < j)
 
-/-- Synchronizes-with: a sync send at `i` pairs with a later sync receive
-at `j` of the same location by a different agent. -/
+/-- Synchronizes-with (spec 4.2, 7.1): a sync send at `i` pairs with a later
+sync receive at `j` of the same location by a different agent, and a lock
+release at `i` pairs with a later lock acquire at `j` of the same lock by a
+different agent (a mutex handoff orders the two agents). -/
 def concSw (log : ConcLog) (i j : Nat) : Bool :=
   decide (i < j)
-    && (concGet log i).kind == .syncSend
-    && (concGet log j).kind == .syncRecv
+    && ((concGet log i).kind == .syncSend && (concGet log j).kind == .syncRecv
+        || (concGet log i).kind == .lockRelease && (concGet log j).kind == .lockAcquire)
     && (concGet log i).loc == (concGet log j).loc
     && ((concGet log i).agent != (concGet log j).agent)
 
@@ -124,15 +140,21 @@ order plus sync pairs), computed as a total function over the finite log. -/
 def concHb (log : ConcLog) (i j : Nat) : Bool :=
   concClosureAux log (concStep log) log.length i j
 
-/-- Read-from: for the read or atomic event at `i`, the latest earlier
-write or atomic event to the same location; `none` means the initial value
-is observed. -/
+/-- Whether an event writes its location for read-from purposes: plain
+writes, atomic accesses, and atomic read-modify-writes all produce values
+later reads may observe. -/
+def concIsWrite (e : ConcEvent) : Bool :=
+  e.kind == .write || e.kind == .atomic || e.kind == .atomicRMW
+
+/-- Read-from (spec 4.4): for the reading event at `i` — a plain read, an
+atomic access, or an atomic read-modify-write — the latest earlier
+writing event (write, atomic, or atomic read-modify-write) to the same
+location; `none` means the initial value is observed. -/
 def concReadFrom (log : ConcLog) (i : Nat) : Option Nat :=
   let e := concGet log i
-  if e.kind == .read || e.kind == .atomic then
+  if e.kind == .read || e.kind == .atomic || e.kind == .atomicRMW then
     ((List.range i).filter (fun j =>
-      ((concGet log j).kind == .write || (concGet log j).kind == .atomic)
-        && (concGet log j).loc == e.loc)).getLast?
+      concIsWrite (concGet log j) && (concGet log j).loc == e.loc)).getLast?
   else none
 
 /-! ## Memory-order profiles (029-I2, 029-I4) -/
@@ -221,10 +243,22 @@ def concRacePairs (log : ConcLog) (p : ConcModelProfile) : List ConcRaceWitness 
         some { posA := i, posB := j, eventA := concGet log i, eventB := concGet log j }
       else none))
 
-/-- The race-analysis verdict. -/
+/-- The race-analysis verdict (spec 19), aligned with the spec's status
+table: the constructors the checker produces carry their evidence; the
+remaining statuses are representable for downstream classification and are
+only produced when a check justifies them. -/
 inductive ConcRaceVerdict where
   | provenRaceFree
   | dataRaceConfirmed : List ConcRaceWitness → ConcRaceVerdict
+  | potentialRace : List ConcRaceWitness → ConcRaceVerdict
+  | mmViolation
+  | atomicityViolation
+  | linearizabilityViolation
+  | mutualExclusionViolation
+  | boundedConditional
+  | resourceExhausted
+  | unsupported
+  | invalidModel
 deriving DecidableEq, Repr
 
 /-- The race checker: race-free when no unordered conflicting cross-agent
@@ -252,6 +286,60 @@ def concAnalyze (log : ConcLog) (p : ConcModelProfile) :
   match concRacePairs log p with
   | [] => (.provenRaceFree, none)
   | ws => (.dataRaceConfirmed ws, some { profile := p, trace := log, witnesses := ws })
+
+/-! ## Wait-for graphs and deadlock cycles (spec 12) -/
+
+/-- One wait-for edge (spec 12): agent `waiter` is blocked waiting for agent
+`holder`. -/
+structure ConcWaitFor where
+  waiter : Nat
+  holder : Nat
+deriving DecidableEq, Repr
+
+/-- The holder of lock `loc` just before log position `i`, derived from the
+latest acquire/release event at `loc` before `i`: `some a` when the latest
+such event is an acquire by agent `a`, `none` when it is a release (lock
+free) or when no lock event exists. A total function over the finite log. -/
+def concLockHolder (log : ConcLog) (loc : Nat) (i : Nat) : Option Nat :=
+  match ((List.range i).filter (fun j =>
+      (concGet log j).loc == loc
+        && ((concGet log j).kind == .lockAcquire
+          || (concGet log j).kind == .lockRelease))).getLast? with
+  | none => none
+  | some j =>
+    if (concGet log j).kind == .lockAcquire then some (concGet log j).agent.id
+    else none
+
+/-- The wait-for graph of a log (spec 12): every lock-acquire event of a
+lock currently held by a different agent contributes one edge from the
+acquiring agent to the holding agent. Edges record waiting relationships;
+a graph cycle alone indicates a potential deadlock and does not by itself
+prove reachability of the blocking state. -/
+def waitForGraph (log : ConcLog) : List ConcWaitFor :=
+  (List.range log.length).filterMap (fun i =>
+    let e := concGet log i
+    if e.kind == .lockAcquire then
+      match concLockHolder log e.loc i with
+      | some h => if h != e.agent.id then some { waiter := e.agent.id, holder := h }
+                  else none
+      | none => none
+    else none)
+
+/-- Fuel-bounded DFS over the wait-for edges from `cur` seeking a path back
+to `start`; the fuel bounds the path length, so exhausting it is not proof
+of acyclicity (spec 12: the bound is declared by the caller). -/
+def concWaitDfs (edges : List ConcWaitFor) (start cur : Nat) : Nat → Bool
+  | 0 => false
+  | fuel + 1 =>
+    edges.any (fun e =>
+      e.waiter == cur && (e.holder == start || concWaitDfs edges start e.holder fuel))
+
+/-- Deadlock-cycle detection over a wait-for graph (spec 12): `true` when
+some agent's wait chain returns to it within the fuel bound. A detected
+cycle is a potential-deadlock witness over the wait-for relation; the
+result is fuel-bounded and says nothing beyond it. -/
+def concHasWaitCycle (edges : List ConcWaitFor) (fuel : Nat) : Bool :=
+  edges.any (fun e => concWaitDfs edges e.waiter e.waiter fuel)
 
 /-! ## Deterministic interleaving semantics -/
 
@@ -379,6 +467,56 @@ theorem schedStep_det (st : SchedState) (next : ConcEvent)
     (r1 r2 : SchedState × Option ConcAgentId)
     (h1 : schedStep st next = r1) (h2 : schedStep st next = r2) : r1 = r2 :=
   h1.symm.trans h2
+
+/-- A crossed wait: agents 0 and 1 acquire disjoint locks and then each
+event. -/
+def concLogCrossedWait : ConcLog :=
+  [ concEv .lockAcquire 0 0 1 0
+  , concEv .lockAcquire 1 1 1 1
+  , concEv .lockAcquire 0 1 1 2
+  , concEv .lockAcquire 1 0 1 3 ]
+
+/-- A chained wait with no cycle: agent 1 holds the lock agent 0 waits for,
+and agent 2 holds the lock agent 1 waits for; agent 2 waits for nothing. -/
+def concLogChainWait : ConcLog :=
+  [ concEv .lockAcquire 1 5 1 0
+  , concEv .lockAcquire 2 6 1 1
+  , concEv .lockAcquire 0 5 1 2
+  , concEv .lockAcquire 1 6 1 3 ]
+
+/-- Deadlock-cycle detection over the wait-for graph (spec 12): the crossed
+wait builds the cycle 0 → 1 → 0 and is detected within the fuel bound —
+a potential-deadlock witness, not a reachability proof — while the acyclic
+chain 0 → 1 → 2 passes; the fuel bound is honest: fuel 1 cannot see the
+two-edge cycle. -/
+example :
+    waitForGraph concLogCrossedWait = [{ waiter := 0, holder := 1 },
+                                        { waiter := 1, holder := 0 }]
+      ∧ concHasWaitCycle (waitForGraph concLogCrossedWait) 3 = true
+      ∧ concHasWaitCycle (waitForGraph concLogCrossedWait) 1 = false
+      ∧ waitForGraph concLogChainWait = [{ waiter := 0, holder := 1 },
+                                          { waiter := 1, holder := 2 }]
+      ∧ concHasWaitCycle (waitForGraph concLogChainWait) 3 = false := by
+  decide
+
+/-- A lock handoff orders the two agents (spec 7.1): the release by agent 0
+and the later acquire by agent 1 of the same lock add a synchronizes-with
+edge, so happens-before relates the release to the acquire and to everything
+the acquire precedes. -/
+def concLogHandoff : ConcLog :=
+  [ concEv .lockAcquire 0 3 1 0
+  , concEv .write 0 4 9 1
+  , concEv .lockRelease 0 3 1 2
+  , concEv .lockAcquire 1 3 1 3
+  , concEv .read 1 4 9 4 ]
+
+/-- The handoff execution is race-free under every profile: the mutex
+release/acquire pair orders the conflicting data accesses, exactly like a
+synchronized send/receive pair. -/
+theorem concLogHandoff_raceFree (p : ConcModelProfile) :
+    concCheckRaces concLogHandoff p = .provenRaceFree := by
+  rcases p with ⟨_, _, b1, b2⟩
+  cases b1 <;> cases b2 <;> rfl
 
 /-- The scheduler on a concrete state: it picks the least ready agent,
 appends the event with the next sequence number, and the extended log

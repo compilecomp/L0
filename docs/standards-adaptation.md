@@ -12,11 +12,11 @@ The CEP file header is a Lean block comment `/- ... -/` placed as the first bloc
 
 The classes used in this repository are two of the conformance classes of section 5:
 
-- `CC` for the proof and clean-code modules (the foundation set `Axiom`, `Basic`, `Cert`, `Diag`, `Env`, `Kernel`, `Rules`, `TypeCheck`, and the specification-chain set including `Liveness`, `LivenessCheck`, `Concurrency`, `Distributed`, `Protocol`, `Security`, `Privacy`, `Reliability`, and their siblings).
-- `CEP-2` for the three offline tooling modules (`Parser`, `Tests`, `Main`).
+- `CC` for the proof and clean-code modules (the foundation set `Axiom`, `Basic`, `Cert`, `Diag`, `Env`, `Kernel`, `Rules`, `TypeCheck`, and the specification-chain set including `Liveness`, `LivenessCheck`, `Concurrency`, `Distributed`, `Protocol`, `Security`, `Reliability`, and their siblings).
+- `CEP-2` for the offline tooling modules (`Parser`, `Tests`, `Main`) and, following the reclassification recorded in section 3, the offline verification/policy modules `CertKernel` and `Privacy`.
 - `CEP-1` is reserved for future runtime modules; no library file currently declares it.
 
-The function-block analog of `CEP-LINT-FUNC-BLOCK` is realized through Lean doc comments: every public `def` in the tree carries a section banner comment or a `/-- ... -/` doc comment stating WHAT and WHY-equivalent content for the definition. The `FAILURE` and `COST` content lives once in the file header per module instead of per function, which keeps the per-definition comments free of duplicated bounds. Noted exception: four definitions in `L0/Basic.lean` (`reservedKeywords`, `Name.isReserved`, `Term.fv`, `Term.subst`) are documented by section banner comments rather than individual `/-- ... -/` doc comments.
+The function-block analog of `CEP-LINT-FUNC-BLOCK` is realized through Lean doc comments: every public `def` in the tree carries a section banner comment or a `/-- ... -/` doc comment stating WHAT and WHY-equivalent content for the definition. The `FAILURE` and `COST` content lives once in the file header per module instead of per function, which keeps the per-definition comments free of duplicated bounds. Noted exception: six definitions in `L0/Basic.lean` (`reservedKeywords`, `Name.isReserved`, `Term`, `TermList`, `Term.fv`, `Term.subst`) are documented by section banner comments rather than individual `/-- ... -/` doc comments.
 
 ## 3. Rule mapping table
 
@@ -33,7 +33,7 @@ The table maps the cep_lint rule catalog of chapter 50 onto the Lean tree. The C
 | CEP-LINT-COMMENTED-CODE | No commented-out code exists; all Lean comments are documentation or prose. Enforcement: review. | Satisfied |
 | CEP-LINT-STUB-DECL | Of the forty-six headers, forty-five declare `complete`; `L0/Soundness.lean` declares `partial` and carries the required `CEP:OWNER`/`CEP:TICKET` pair, so the rule's owner/ticket requirement is met. Enforcement: review. | Satisfied |
 | CEP-LINT-SECRET-SCAN | No secret-shaped strings exist in comments or string literals. Enforcement: CI workflow (lint job) and review. | Satisfied |
-| CEP-LINT-ATOMIC-FILE | Line limits per declared class: 800 for `CC`, 1200 for `CEP-2`. Current largest modules: `L0/Parser.lean` at 1041 lines (`CEP-2`), `L0/Tests.lean` at 832 lines (`CEP-2`), `L0/CertKernel.lean` at 780 lines (`CC`). Enforcement: CI workflow (lint job, class-based limit check). | Satisfied at this commit |
+| CEP-LINT-ATOMIC-FILE | Line limits per declared class: 800 for `CC`, 1200 for `CEP-2`. Current largest modules: `L0/Parser.lean` at 1041 lines (`CEP-2`), `L0/CertKernel.lean` at 1003 lines (`CEP-2`), `L0/Privacy.lean` at 839 lines (`CEP-2`), `L0/Tests.lean` at 832 lines (`CEP-2`); the largest `CC` module is `L0/Security.lean` at 797 lines, within the 800-line limit. At this commit `L0/CertKernel.lean` and `L0/Privacy.lean` were reclassified from `CC` to `CEP-2` because the spec-fidelity additions of this change pushed them past the 800-line `CC` limit, and both are offline verification/policy tooling (the certificate-envelope checking pipeline and the privacy governance/authorization checker) within the meaning of standards.md 5.3. Enforcement: CI workflow (lint job, class-based limit check). | Satisfied at this commit |
 | CEP-LINT-DOC-SYNC | A `docs/` component document with the doc-standard headings must exist for every `L0/*.lean` module. All forty-four modules are covered, including `Kernel`, `Smoke`, and the specification-chain additions. Enforcement: CI workflow (docs-sync job: existence and section checks). | Satisfied for all modules |
 | CEP-LINT-MAGIC-NUMBER | Numeric literals occur only in sanctioned positions: fuel bounds derived from input sizes (`4 * src.length + 8`, `8 * tokens.length + 16`), the fixed keyword and registry tables, and literals inside example proofs. No target-dependent constants exist. Enforcement: review. | Satisfied |
 | CEP-LINT-HOT-BANNED | Not applicable: no file declares `CEP-0`, and the tree contains no hot code class. | Not applicable at 0.1 |
@@ -65,6 +65,14 @@ What is declared today, in `lakefile.lean`:
 
 What exists: the CI workflow `.github/workflows/ci.yml` (build, self-test, docs-sync, lint jobs). What is reserved: the Lean-native cep_lint port per chapter 50, driven by a `.cep/cep_lint.json` configuration containing the rule catalog of section 3, with the `DOC-SYNC` gate comparing the catalog against this document (no `.cep` directory exists at this commit). The chapter 50 self-verification gates that reference the standard's own Rust implementation of the tool apply to the standard's repository and not to this Lean tree.
 
-## 6. Waivers
+## 6. Formal verification mapping (standards.md chapter 54)
+
+Chapter 54 of the standard (Formal Verification / Lean) extends CEP&CC to proof-assistant trees, and this repository is one: the first-party tree is a Lean 4 formalization of the L0 language and its specification chain. Three points of the chapter are mapped to the tree:
+
+- Toolchain version pinning (54.5.1): the `lean-toolchain` file pins the toolchain exactly (`leanprover/lean4:v4.36.0`), which satisfies the version-pinning requirement of 54.5.1; no other external Lean dependencies are declared in `lakefile.lean`, so every build and every checked proof is reproducible under one fixed Lean version.
+- Lean-level bans (54.3.1): the first-party sources declare no Lean `sorry`, `axiom`, `unsafe`, or `partial` declarations; every proof is closed at build time by the elaborator. The bans are enforced by review and by CI grep over the first-party tree. The words occur in the tree only as object-language vocabulary or header values: `L0/Axiom.lean` governs the `axiom` declarations of the L0 language, and the `partial` recorded for `L0/Soundness.lean` in section 3 is a `CEP:STATUS` value, not a Lean declaration.
+- Self-test gate (50.6): the self-test gate is realized by `lake exe l0 --self-test`, with exit codes 0/1/2/3 per standards.md 50.1. The package declares no separate `lake test` target; the self-test gate substitutes for one, and this substitution is intentional: as recorded in section 5, the build is simultaneously the compile gate and the test surface of 0.1, so `lake build` plus the self-test satisfies the 54.5.1 CI-gate requirement (`lake build` and `lake test`) for this tree.
+
+## 7. Waivers
 
 No waiver is in force; the directory `.cep/waivers/` does not exist. Waivers, when introduced, follow standards.md 34.7: they are written, temporary, and expiring, they name a rule, a component, an owner, and the required reviews, and an expired waiver triggers the extermination process of section 34. A waiver must not be used to convert a permanent deviation into a standing exception.

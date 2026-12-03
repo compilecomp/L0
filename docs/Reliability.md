@@ -2,73 +2,45 @@
 
 ## Abstract
 
-The reliability model of L0-FOUNDATION-034: the fault taxonomy with duration and detection data, failure classes (crash, omission, byzantine), fault injection over a component-state model, watchdog and heartbeat detection, checkpoint records and recovery actions, recovery execution, redundancy configuration and failover, resilience accounting with exact MTTF/MTTR pairs, the degradation-mode lattice, and the resilience claim checker. The module formalizes design.md L0-FOUNDATION-034. Inputs are the declared data described below; outputs are the deterministic checkers, classifiers, and theorems listed, all total functions over Lean 4 core types. Reliability is treated as relative to a declared fault model and service contract, never as an absolute property.
+The reliability model of L0-FOUNDATION-034: the fault taxonomy with origin, declared trigger and evaluable trigger predicate, duration kind (transient, intermittent, permanent, latent, progressive, correlated with independence justification) and declared effects, failure classes (crash, omission, byzantine), fault injection over a component-state model, fault-model completeness, watchdog and heartbeat detection, checkpoint records and recovery actions, recovery execution, redundancy configuration and failover, resilience accounting with exact MTTF/MTTR pairs, the degradation-mode lattice, and the resilience claim checker with verdict lifting. The module formalizes design.md L0-FOUNDATION-034. Inputs are the declared data described below; outputs are the deterministic checkers, classifiers, and theorems listed, all total functions over Lean 4 core types. Reliability is treated as relative to a declared fault model and service contract, never as an absolute property.
 
 ## Formal Definitions
 
-- `RelFaultOrigin`
-- `RelFaultKind`
-- `RelFailureClass`
-- `RelFault`
-- `relClassify`
-- `RelComponentState`
-- `RelComponentState.ok`
-- `RelInjectResult`
-- `relInjectFault`
-- `RelWatchdog`
-- `RelWatchdogState`
-- `relBeat`
-- `relHeartbeat`
-- `relBeats`
-- `CkptRecord`
-- `relTakeCkpt`
-- `RelRecoveryAction`
-- `RelRecoveryResult`
-- `relRollback`
-- `relExecuteRecovery`
-- `RelRedundancy`
-- `RelRedundancy.ok`
-- `relAlive`
-- `relAliveCount`
-- `RelFailoverResult`
-- `relFailover`
-- `RelAccounting`
-- `relRecordFailure`
-- `relRecordRepair`
-- `RelMetricPair`
-- `relMTTF`
-- `relMTTR`
-- `relAvailability`
-- `RelDegradationMode`
-- `relModeRank`
-- `RelDegradationMode.le`
-- `RelEvidence`
-- `RelClaim`
-- `RelVerdict`
-- `relClaimSupported`
-- `relCheckClaim`
-
-Theorems: `relClassifyDeterministic`, `relRollbackRestores`, `ckptValidPreserved`, `relAccountingMonotone`, `relModeLeTrans`, `relCheckClaimSound`; examples cover watchdog detection within the window and failover under quorum.
+- `RelFaultKind` — `inductive RelFaultKind | transient (duration : Nat) | intermittent (recurrences : Nat) | permanent | latent | progressive | correlated`: the temporal character of a fault; duration and recurrence are recorded data, not assumptions. A latent fault exists but has not yet been detected or activated; a progressive fault worsens over time; a correlated fault occurs in conjunction with others through a shared cause.
+- `RelFault` — `structure RelFault where ident : String, origin : RelFaultOrigin, kind : RelFaultKind, detectable : Bool, affects : List String, trigger : Option String, triggerHolds : RelComponentState → Bool, effects : List String, independence : Option String`: one modeled fault with the declared trigger-condition description, the trigger as an evaluable Boolean predicate over component state (activation is a checked state transition — a listed fault is not an exercised one), the declared effects, and, for correlated faults, the declared independence justification (independence is never assumed without one).
+- `relClassify (f : RelFault) : RelFailureClass` — classification into the observable failure class: permanent crashes; intermittent, latent, and correlated faults cause omissions; progressive faults deviate arbitrarily; transient faults cause omissions when detectable and otherwise deviate arbitrarily.
+- `relInjectFault (st : RelComponentState) (f : RelFault) : RelInjectResult` — total fault injection: a down component rejects; a fault whose declared trigger does not hold is rejected with `trigger-not-met`; a permanent fault stops the component; transient, intermittent, progressive, and correlated faults corrupt state; a latent fault is planted but dormant.
+- `relExecuteRecovery (st : RelComponentState) (act : RelRecoveryAction) : RelRecoveryResult × RelComponentState` — recovery execution: rollback delegates to the checkpoint, restart installs a fresh state, compensation restores the undo log, or faults explicitly on a down component.
+- `relFailover (red : RelRedundancy) (reps : List RelComponentState) : RelFailoverResult` — failover: an ill-formed configuration or empty live set faults; otherwise the first live replica is elected and service continues exactly when the quorum is met.
+- `relMTTF (a : RelAccounting) : RelMetricPair` / `relMTTR (a : RelAccounting) : RelMetricPair` / `relAvailability (a : RelAccounting) : RelMetricPair` — exact rational pairs (integer numerator and denominator; zero denominator denotes an undefined ratio, no division is performed).
+- `RelDegradationMode.le (m1 m2 : RelDegradationMode) : Bool` — the lattice order over service levels (full, reduced, readOnly, emergency, isolated, recoveryMode, unavailable) via capability ranks.
+- `RelVerdict` — `inductive RelVerdict | provenResilient | provenReliable | provenFaultTolerant | provenFaultContained | provenRecoverable | provenDurable | provenAvailable | statisticallySupported | recoveryFailure | conditional | bounded | degraded | reliabilityViolation | faultModelIncomplete | unknown | unsupported | invalidModel | resourceExhausted`: the claim-checker verdict, aligned with the spec's status table and kept distinct rather than collapsed; the proven statuses beyond provenResilient are produced only by dedicated checks over declared evidence.
+- `relCheckClaim (ev : RelEvidence) (cl : RelClaim) : RelVerdict` — the resilience claim checker: a claim is proven resilient only when the recorded evidence fully supports it; bounded evidence yields at most a bounded verdict; incomplete evidence yields conditional; no evidence yields unknown.
+- `relFaultModelComplete (fs : List RelFault) : Bool` — the model must not assume independent failures unless independence is explicitly justified: a correlated fault without an independence justification makes the fault model incomplete.
+- `relVerdictOfModel (fs : List RelFault) : RelVerdict` — lifts fault-model completeness into the verdict language: an incomplete model is reported as `faultModelIncomplete`, never silently treated as complete; a complete model alone certifies nothing and leaves the status unknown.
 
 ## Algorithm
 
-relInjectFault, relExecuteRecovery, relFailover, and relAliveCount are O(replicas); relBeat, relHeartbeat, relClassify, relTakeCkpt, relRollback, relRecordFailure, relRecordRepair, relMTTF, relMTTR, relAvailability, relClaimSupported, and relCheckClaim are O(1); relBeats is O(beats). relFailover filters the live replicas and elects the first, checking the quorum against the live count; relRollback restores the checkpoint snapshot in one step or faults explicitly; relCheckClaim compares exact integer thresholds, never dividing; a recorded recovery failure (recoveries attempted exceeding recoveries succeeded) is reported as `recoveryFailure`, never as a conditional proof.
+relInjectFault, relExecuteRecovery, relFailover, and relAliveCount are O(replicas); relBeat, relHeartbeat, relClassify, relTakeCkpt, relRollback, relRecordFailure, relRecordRepair, relMTTF, relMTTR, relAvailability, relClaimSupported, relCheckClaim, and the fault-model completeness check are O(1) or O(faults); relBeats is O(beats). relFailover filters the live replicas and elects the first, checking the quorum against the live count; relRollback restores the checkpoint snapshot in one step or faults explicitly; relInjectFault evaluates the fault's declared trigger predicate over the component state before any effect is applied; relCheckClaim compares exact integer thresholds, never dividing; a recorded recovery failure (recoveries attempted exceeding recoveries succeeded) is reported as `recoveryFailure`, never as a conditional proof.
 
 ## Invariants
 
 1. Fault classification is deterministic in the declared fault data: the fault identity string plays no role (relClassifyDeterministic).
 2. Rollback restores the checkpointed state exactly: a rollback to a checkpoint taken from a healthy component yields that component (relRollbackRestores).
 3. Checkpoint validity is preserved: a valid checkpoint with a healthy snapshot yields a successful recovery into a healthy state; an invalid checkpoint is an explicit fault and changes nothing (ckptValidPreserved, relRollback).
-4. Fault injection is total and explicit: a down component rejects injection; permanent faults stop the component; transient and intermittent faults corrupt it (relInjectFault).
+4. Fault injection is total and explicit: a down component rejects injection; a fault whose declared trigger does not hold is rejected with `trigger-not-met`; permanent faults stop the component; transient, intermittent, progressive, and correlated faults corrupt it; a latent fault is planted without corrupting the component (relInjectFault, example-checked).
 5. Detection fires within the watchdog window of missed beats (relBeats example).
 6. Failover elects a live leader exactly when the quorum of live replicas is met; an ill-formed configuration or empty live set faults explicitly (relFailover example).
 7. Resilience accounting is monotone: recording failures or repairs never decreases any counter (relAccountingMonotone).
 8. The degradation order is transitive, so degradation through intermediate modes cannot silently upgrade capability (relModeLeTrans).
 9. The claim checker is sound: a provenResilient verdict implies the recorded evidence meets the claimed thresholds (relCheckClaimSound).
+10. A correlated fault without an independence justification makes the fault model incomplete, and the completeness lift reports faultModelIncomplete rather than silently passing; declaring the justification restores completeness without upgrading any verdict (relFaultModelComplete, relVerdictOfModel, example-checked).
 
 ## Integration Points
 
-Depends on: L0.Basic. Depended on by: root module.
+Depends on: L0.Basic. Depended on by: root module (L0.lean).
+
+Cross-module API: `relInjectFault (st : RelComponentState) (f : RelFault) : RelInjectResult`, `relClassify (f : RelFault) : RelFailureClass`, `relExecuteRecovery (st : RelComponentState) (act : RelRecoveryAction) : RelRecoveryResult × RelComponentState`, `relFailover (red : RelRedundancy) (reps : List RelComponentState) : RelFailoverResult`, `relMTTF (a : RelAccounting) : RelMetricPair`, `relMTTR (a : RelAccounting) : RelMetricPair`, `relAvailability (a : RelAccounting) : RelMetricPair`, `relCheckClaim (ev : RelEvidence) (cl : RelClaim) : RelVerdict`, `relFaultModelComplete (fs : List RelFault) : Bool`, `relVerdictOfModel (fs : List RelFault) : RelVerdict`.
 
 ## Known Limitations
 
@@ -77,5 +49,5 @@ Depends on: L0.Basic. Depended on by: root module.
 - The watchdog window is measured in missed beats, not wall-clock time; no real-time or latency semantics are modeled; RTO/RPO (Section 13.6) and the disturbance-model-based resilience specification of Section 20 (affected capabilities, minimum service level, permitted degradation, recovery conditions, maximum recovery interval, required post-recovery state) are reduced to the two integer thresholds of `RelClaim`.
 - The crash/omission/byzantine failure classes follow the taxonomy of L0-FOUNDATION-030 Section 6 (where those classes are defined); F-034's own fault-propagation graphs are future work.
 - Fault propagation graphs, containment boundaries, crash-consistency and durability semantics, concurrency, and distributed behavior (Sections 6, 7, 12, 19) are not modeled here; FOUNDATION-029 and FOUNDATION-030 remain authoritative for those domains.
-- The verdict set is a subset of the spec's Section 23 status table (it adds provenResilient, recoveryFailure, conditional, bounded, unknown); the spec's ReliabilityViolation, InvalidModel, ResourceExhausted, and Unsupported statuses and statistical evidence classes (StatisticallySupported) are not represented, and empirical evidence is never converted into a proof.
+- The `RelVerdict` type carries the spec's Section 23 status table, including the Proven* family, statisticallySupported, degraded, reliabilityViolation, faultModelIncomplete, unsupported, invalidModel, and resourceExhausted; current checkers produce provenResilient, recoveryFailure, conditional, bounded, unknown, and faultModelIncomplete, and the remaining statuses are produced only when a corresponding check justifies them. Empirical evidence is never converted into a proof.
 - Recovery is modeled for one local component at a time; no recovery-during-recovery, retry amplification, or resource-exhaustion interactions are modeled.

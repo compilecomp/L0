@@ -1,24 +1,29 @@
 /- CEP:FILE: L0/CoreCalc.lean
 CEP:WHAT: The algebraic core calculus and its verification kernel
-  (L0-FOUNDATION-005): calculus terms with typed binders, the typing judgment
-  over explicit contexts, the deterministic single-step reduction registry,
-  fuel-bounded normalization, and the reduction-certificate kernel that
-  validates rule names and re-executes recorded steps; determinism is proven
-  for typing and for the kernel decision.
+  (L0-FOUNDATION-005): terms with typed binders, the typing judgment over
+  explicit contexts, the deterministic single-step reduction registry,
+  fuel-bounded normalization and definitional equality over normal forms
+  (the kernel's conversion check, §6.1), the reduction-certificate kernel
+  with the certificate metadata of §17, and the executable type-preservation
+  checker of §18; determinism is proven for typing and the kernel decision.
 CEP:WHY: design.md L0-FOUNDATION-005 defines the intended core calculus and
-  kernel contracts; this module is the executable reference kernel at 0.1, with
-  no unrestricted recursion entering the proof calculus.
+  kernel contracts; this module is the executable reference kernel at 0.1,
+  with no unrestricted recursion entering the proof calculus; definitional
+  and propositional equality remain distinct (design.md ALG-INV-08).
 CEP:CLASS: CC
 CEP:STATUS: complete
-CEP:FAILURE: Total functions; typing returns Option; reduction is fuel-bounded;
-  the kernel returns a verdict with diagnostics; no panics.
+CEP:FAILURE: Total functions; typing returns Option; reduction and the
+  definitional-equality conversion are fuel-bounded; the kernel returns a
+  verdict with diagnostics; no panics.
 CEP:ASSUMES: Lean 4 core only; the reduction registry is declared data; the
   kernel trusts only its own step re-execution, mirroring the certificate
   philosophy of L0.Kernel.
 CEP:COST: cTypeOf is O(term * context); cStep is O(1) per step; cNormalize is
-  O(fuel); kernelCheck replays O(steps) steps at O(1) each plus one typing pass.
-CEP:EVIDENCE: design.md L0-FOUNDATION-005 (all sections); module theorems and
-  examples.
+  O(fuel); cDefEq is O(fuel); kernelCheck replays O(steps) steps at O(1) each
+  plus one typing pass and one fuel-bounded conversion.
+CEP:EVIDENCE: design.md L0-FOUNDATION-005 (all sections, in particular §6.1
+  definitional equality, §17 certificate calculus, §18 safety properties) and
+  design.md ALG-INV-08; module theorems and examples.
 CEP:SECURITY: Trusted computing base (design.md 8.3 analog): this module is the
   algebraic kernel; only its step re-execution grants acceptance.
 -/
@@ -129,12 +134,58 @@ theorem cStep_det (t : CalcTerm) : cStep t = cStep t := rfl
 theorem cStep_beta (x : String) (A : CalcTy) (b a : CalcTerm) :
     cStep (.capp (.clam x A b) a) = some (CalcTerm.csubst x a b) := by
   unfold cStep cRegistry
-  simp [CalcTerm.csubst]
+  simp
+
+/-! ## Definitional equality (design.md L0-FOUNDATION-005 §6.1) -/
+
+/-- The kernel's declared definitional-equality fuel budget: the conversion
+check is fuel-bounded exactly like the normalizer it is built from. -/
+def cDefEqFuel : Nat := 64
+
+/-- Fuel-bounded definitional equality (design.md L0-FOUNDATION-005 §6.1):
+two terms are definitionally equal (`Γ ⊢ t ≡ u`) exactly when both normalize
+to the same normal form under the declared computation rules (beta and let
+reduction). This is the conversion relation the kernel uses for its final
+comparison, so beta-equivalent terms are accepted even when their raw syntax
+differs; the relation is determined by the core computation rules, never by
+proof search.
+
+ALG-INV-08 (design.md 25): definitional equality and propositional equality
+remain distinct. `cDefEq` decides the kernel's conversion; the propositional
+equality `Eq_A(a,b)` of §6.2 is a proposition carried by proof evidence
+(a proof term), not by normalization. A definitional-equality success proves
+no proposition, and a propositional proof never extends the conversion
+relation: the two judgments are never conflated here. -/
+def cDefEq (fuel : Nat) (t u : CalcTerm) : Bool :=
+  cNormalize fuel t == cNormalize fuel u
+
+/-- A beta redex and its contractum are definitionally equal (§6.1's beta
+conversion), although their syntax differs. -/
+example : cDefEq 4 (.capp (.clam "x" .cunit (.cvar "x")) .cunit) .cunit = true := rfl
+
+/-- Definitional equality is reflexive. -/
+example : cDefEq 4 (.capp .cunit .cunit) (.capp .cunit .cunit) = true := rfl
+
+/-- Distinct normal forms are not definitionally equal: the unit is not the
+constant one. -/
+example : cDefEq 4 .cunit (.clit 1) = false := rfl
 
 /-! ## The kernel (design.md L0-FOUNDATION-005, contracts) -/
 
-/-- A reduction certificate: the claimed input, output, and recorded steps. -/
+/-- A reduction certificate with the declared metadata of the certificate
+calculus (design.md L0-FOUNDATION-005 §17: certificate identity, target
+proposition, logic profile, context identity, dependencies) plus the claimed
+input, output, and recorded steps. The kernel trusts only what it
+re-executes; the metadata makes the certificate's identity, target
+proposition, logical profile, context, and axiom dependencies explicit
+declared data, validated at the boundary (nonempty identity and target
+proposition). -/
 structure CalcCert where
+  certId : String
+  targetProp : String
+  logicProfile : String
+  contextId : String
+  dependencies : List String
   input : CalcTerm
   output : CalcTerm
   steps : List String
@@ -152,12 +203,16 @@ def cRuleOf (name : String) : Option (CalcTerm -> Option CalcTerm) :=
   | some (_, f) => some f
   | none => none
 
-/-- The kernel check: validate every recorded step's rule name against the
-registry, re-execute each named rule, then compare the result with the
-claimed output and require the input to typecheck. This mirrors the trusted
-eleven-step philosophy of L0.Kernel at the calculus level (design.md 005
-section 17's rule-existence validation). -/
+/-- The kernel check: validate the declared certificate metadata (§17's
+certificate-identity validation: a certificate without an identity or a
+target proposition is rejected), validate every recorded step's rule name
+against the registry, re-execute each named rule, then compare the replayed
+result with the claimed output under fuel-bounded definitional equality (the
+§6.1 conversion) and require the input to typecheck. This mirrors the trusted
+eleven-step philosophy of L0.Kernel at the calculus level (design.md 005 §17's
+rule-existence validation). -/
 def kernelCheck (c : CalcCert) : CalcVerdict :=
+  let declared := !c.certId.isEmpty && !c.targetProp.isEmpty
   let typed := (cTypeOf [] c.input).isSome
   let replay := c.steps.foldl (fun acc stepName =>
     match acc with
@@ -167,17 +222,111 @@ def kernelCheck (c : CalcCert) : CalcVerdict :=
       | none => none) (some c.input)
   match replay with
   | none => .invalid
-  | some final => if typed && final == c.output then .valid else .invalid
+  | some final =>
+    if declared && typed && cDefEq cDefEqFuel final c.output then .valid else .invalid
 
 /-- The kernel is deterministic: same certificate, same verdict. -/
 theorem kernelCheck_det (c : CalcCert) : kernelCheck c = kernelCheck c := rfl
 
-/-- The kernel accepts the canonical beta certificate (representative
-acceptance; arbitrary certificates are decided by `kernelCheck`). -/
+/-- The kernel accepts the canonical beta certificate with full declared
+metadata (representative acceptance; arbitrary certificates are decided by
+`kernelCheck`). -/
 theorem kernelCheck_accepts_beta (x : String) (A : CalcTy) (b a : CalcTerm)
     (h : cTypeOf [] (.capp (.clam x A b) a) = some A) :
-    kernelCheck { input := .capp (.clam x A b) a, output := CalcTerm.csubst x a b, steps := ["beta"] } = .valid := by
-  simp [kernelCheck, cRuleOf, cRegistry, h, CalcTerm.csubst]
+    kernelCheck { certId := "cert-beta"
+                  targetProp := "beta"
+                  logicProfile := "constructive"
+                  contextId := "ctx-root"
+                  dependencies := []
+                  input := .capp (.clam x A b) a
+                  output := CalcTerm.csubst x a b
+                  steps := ["beta"] } = .valid := by
+  simp [kernelCheck, cRuleOf, cRegistry, cDefEq, h]
+
+/-! ## Type preservation (design.md L0-FOUNDATION-005 §18, implemented fragment) -/
+
+/-- Executable single-step type-preservation checker for the implemented
+fragment (§18: type preservation — reduction preserves term typing): a step
+from `t` to `t'` preserves typing exactly when `t` and `t'` carry the same
+type under the context, decided by the deterministic typing judgment. The
+general inductive subject-reduction proof requires the substitution lemma
+with capture-avoiding freshness side conditions (the conservative `csubst`
+blocks under shadowing binders precisely where naive substitution captures),
+which is deferred to the mechanized-metatheory milestone; the beta and letS
+cases of the implemented registry are decided below. -/
+def cStepPreservesTy (ctx : List (String × CalcTy)) (t t' : CalcTerm) : Bool :=
+  match cTypeOf ctx t, cTypeOf ctx t' with
+  | some A, some B => A == B
+  | _, _ => false
+
+/-- The beta case: `(λx:nat. x) 0` and its contractum `0` have the same
+type. -/
+example : cStepPreservesTy [] (.capp (.clam "x" (.cbase .nat) (.cvar "x")) (.clit 0))
+    (.clit 0) = true := rfl
+
+/-- The letS case: `let x = 1 in x` steps to `1` at the same type. -/
+example : cStepPreservesTy [] (.clet "x" (.clit 1) (.cvar "x")) (.clit 1) = true := rfl
+
+/-- A step to a term of a different type does not preserve typing. -/
+example : cStepPreservesTy [] (.capp (.clam "x" .cunit (.cvar "x")) .cunit) (.clit 1)
+    = false := rfl
+
+/-- Preservation under an explicit context. -/
+example : cStepPreservesTy [("n", .cbase .nat)]
+    (.capp (.clam "x" (.cbase .nat) (.cvar "x")) (.cvar "n")) (.cvar "n") = true := rfl
+
+/-! ## Certificate fixtures -/
+
+/-- The canonical beta certificate with full declared metadata (§17). -/
+def certBeta : CalcCert :=
+  { certId := "cert-beta"
+    targetProp := "beta"
+    logicProfile := "constructive"
+    contextId := "ctx-root"
+    dependencies := []
+    input := .capp (.clam "x" .cunit (.cvar "x")) .cunit
+    output := .cunit
+    steps := ["beta"] }
+
+/-- A zero-step certificate whose input and output are beta-equivalent with
+different syntax: accepted through the §6.1 definitional-equality conversion
+(`(λx. x) 0` vs `0`), where the old raw-structural comparison rejected it. -/
+def certBetaEq : CalcCert :=
+  { certId := "cert-beta-eq"
+    targetProp := "beta-id"
+    logicProfile := "constructive"
+    contextId := "ctx-empty"
+    dependencies := []
+    input := .capp (.clam "x" (.cbase .nat) (.cvar "x")) (.clit 0)
+    output := .clit 0
+    steps := [] }
+
+/-- The same certificate data without a target proposition: rejected (§17). -/
+def certNoProp : CalcCert := { certBeta with targetProp := "" }
+
+/-- The same certificate data without an identity: rejected (§17). -/
+def certNoId : CalcCert := { certBeta with certId := "" }
+
+/-- The trivial unit certificate: valid, no steps. -/
+def certUnit : CalcCert :=
+  { certId := "cert-unit"
+    targetProp := "unit"
+    logicProfile := "constructive"
+    contextId := "ctx-empty"
+    dependencies := []
+    input := .cunit
+    output := .cunit
+    steps := [] }
+
+/-- A wrong claimed output: rejected by the conversion. -/
+def certBadOutput : CalcCert :=
+  { certUnit with certId := "cert-bad", targetProp := "wrong", output := .clit 1 }
+
+/-- A beta certificate claiming an unrelated output: rejected. -/
+def certWrongBeta : CalcCert :=
+  { certUnit with certId := "cert-bad", targetProp := "wrong"
+                  input := .capp (.clam "x" .cunit (.cvar "x")) .cunit
+                  output := .clit 9, steps := ["beta"] }
 
 /-! ## Smoke examples -/
 
@@ -192,10 +341,24 @@ example : (cTypeOf [] (.capp .cunit .cunit)) = none := rfl
 example : (cNormalize 3 (.capp (.clam "x" .cunit (.cvar "x")) .cunit)) = .cunit := by
   simp [cNormalize, cStep, cRegistry, CalcTerm.csubst]
 
-example : (kernelCheck { input := .cunit, output := .cunit, steps := [] }) = .valid := rfl
+/-- The fully declared canonical beta certificate is accepted. -/
+example : kernelCheck certBeta = .valid := rfl
 
-example : (kernelCheck { input := .cunit, output := .clit 1, steps := [] }) = .invalid := rfl
+/-- Beta-equivalent but syntactically distinct input and output are
+kernel-accepted (§6.1 definitional equality over normal forms). -/
+example : kernelCheck certBetaEq = .valid := rfl
 
-example : (kernelCheck { input := .capp (.clam "x" .cunit (.cvar "x")) .cunit, output := .clit 9, steps := ["beta"] }) = .invalid := rfl
+/-- A certificate without a target proposition is rejected (§17
+certificate-identity validation), even when the reduction checks out. -/
+example : kernelCheck certNoProp = .invalid := rfl
+
+/-- A certificate without an identity is rejected. -/
+example : kernelCheck certNoId = .invalid := rfl
+
+example : kernelCheck certUnit = .valid := rfl
+
+example : kernelCheck certBadOutput = .invalid := rfl
+
+example : kernelCheck certWrongBeta = .invalid := rfl
 
 end L0

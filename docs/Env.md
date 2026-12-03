@@ -26,11 +26,12 @@ def Env.axiomChecks (e : Env) : List Diagnostic
 def Env.theoremChecks (e : Env) : List Diagnostic
 def Env.incompleteDeps (e : Env) : List Diagnostic
 def Env.unusedDeclarations (e : Env) : List Diagnostic
+def Axiom.unusedAxiomDiags (e : Env) : List Diagnostic
 def Env.validate (e : Env) : List Diagnostic
 def Env.build (ds : List Decl) : Option Env × List Diagnostic
 ```
 
-Range constraints: every diagnostic emitted by this module has a code in `{E001, E004, E005, E008, W006, W008}` and a detail drawn from the fixed catalog below; the subject is a declaration name of `e`, except for the cycle diagnostic where the subject is the first witness name. `Env.build ds = (some e, [])` requires that no name occurs twice in `ds`; `Env.build ds = (none, [diag])` reports the first duplicated name and the built prefix is discarded.
+Range constraints: every diagnostic emitted by this module has a code in `{E001, E004, E005, E008, W003, W006, W008}` and a detail drawn from the fixed catalog below; the subject is a declaration name of `e`, except for the cycle diagnostic where the subject is the first witness name. The W003 diagnostics are produced by `Axiom.unusedAxiomDiags` (one L0-W003 per axiom declaration unreferenced by any other declaration's logical dependencies) and appended by `Env.validate`. `Env.build ds = (some e, [])` requires that no name occurs twice in `ds`; `Env.build ds = (none, [diag])` reports the first duplicated name and the built prefix is discarded.
 
 Diagnostic catalog emitted by this module:
 
@@ -45,13 +46,14 @@ Diagnostic catalog emitted by this module:
 | L0-E008 | `circular proof dependency <path>` | cycle in `G_TD`, path rendered as `A -> B -> A` (design.md 7.2) |
 | L0-W006 | `incomplete dependency <target>` | certified declaration logically depends on a `theoremD` that is not certified (design.md 12 INV-08) |
 | L0-W008 | `unused declaration` | auditable kind not referenced by any other declaration via any dependency edge |
+| L0-W003 | `Unused axiom` | axiom declaration unreferenced by any other declaration's logical dependencies (`Axiom.unusedAxiomDiags`, appended by `Env.validate`; design.md 7.2) |
 
 ## Algorithm
 
 1. Graph construction. `Env.depGraph` maps each declaration to the list of `(name, target)` pairs of its logical dependencies and flattens the result. Time `O(N + E)`, space `O(E)`.
 2. DFS reachability (`Env.reachableGo`). An explicit work stack is seeded with the root. Each step pops a name; if unvisited, the name is appended to the visited list (the output order) and its resolved logical targets are pushed ahead of the remaining stack, preserving DFS preorder. The step count is bounded by the number of pushes, which is at most `1 + E` (the root plus one push per logical edge of an entered declaration); the fuel `E + N + 2` therefore never runs out. Time `O(N * (N + E))` worst case because name resolution and the visited append are linear scans; space `O(N + E)`.
 3. Cycle witness (`Env.cycleDfs` / `Env.cycleSuccs` / `Env.findCycleGo`). For each name in declaration order, one depth-first search over `G_TD` is run with a fresh visited set and an explicit path. When a successor is already on the current path, the witness is `path.dropWhile (!= x) ++ [x]`. Roots are iterated in declaration order, successors follow the declaration order of the dependency lists, and the first search that finds a back edge determines the witness, so the result is a pure function of the input. The per-root fuel `2 * N + 2 * E + 4` exceeds the worst-case step count `N + 2 * E + 1` of one search. Time `O(N * (N + E))` worst case, space `O(N + E)`.
-4. Validation order. `Env.validate` concatenates the sections in the fixed order: duplicates, undeclaredDeps, axiomChecks, theoremChecks, cycle (at most one L0-E008 with the rendered witness), incompleteDeps, unusedDeclarations. Within each section, diagnostics follow declaration order, and dependency order within one declaration. Time `O(N * (N + E))` worst case, dominated by the cycle search and the per-declaration reference scans of `unusedDeclarations`.
+4. Validation order. `Env.validate` concatenates the sections in the fixed order: duplicates, undeclaredDeps, axiomChecks, theoremChecks, cycle (at most one L0-E008 with the rendered witness), incompleteDeps, unusedDeclarations, unusedAxiomDiags. Within each section, diagnostics follow declaration order, and dependency order within one declaration. Time `O(N * (N + E))` worst case, dominated by the cycle search and the per-declaration reference scans of `unusedDeclarations` and `unusedAxiomDiags`.
 5. Construction (`Env.build`). Folds `Env.insert` over the declarations in order; `Env.insert` scans the accumulated environment for the name, so construction stops at the first duplicate. Time `O(N^2)`, space `O(N)`.
 
 Assumptions: name resolution uses `Env.lookup`, i.e. first occurrence wins; analyses that resolve names consider only the first declaration with a given name.
@@ -68,7 +70,7 @@ Assumptions: name resolution uses `Env.lookup`, i.e. first occurrence wins; anal
 
 ## Integration Points
 
-Depends on: `L0.Basic` only. Exact items used: the types `Env`, `Decl`, `Dep`, `DepKind`, `DeclKind`, `ProofStatus`, `Diagnostic`, `DiagCode` (constructors `.E001`, `.E004`, `.E005`, `.E008`, `.W006`, `.W008`), and the functions `Env.lookup : Env → String → Option Decl` and `Env.insert : Env → Decl → Option Env`.
+Depends on: `L0.Basic` and `L0.Axiom`. Exact items used from `L0.Basic`: the types `Env`, `Decl`, `Dep`, `DepKind`, `DeclKind`, `ProofStatus`, `Diagnostic`, `DiagCode` (constructors `.E001`, `.E004`, `.E005`, `.E008`, `.W003`, `.W006`, `.W008`), and the functions `Env.lookup : Env → String → Option Decl` and `Env.insert : Env → Decl → Option Env`. From `L0.Axiom`: `Axiom.unusedAxiomDiags : List Decl → List Diagnostic` (appended by `Env.validate`).
 
 Depended on by:
 

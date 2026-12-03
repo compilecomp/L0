@@ -1,21 +1,26 @@
 /- CEP:FILE: L0/CertKernel.lean
 CEP:WHAT: Proof certificates, proof checking, and the proof-kernel trusted
-  computing base (L0-FOUNDATION-019/020): the certificate envelope with claim,
-  evidence, and checker references; the checking pipeline and the strict
+  computing base (L0-FOUNDATION-019/020): the certificate envelope with claim
+  subject fields, evidence, dependency references, and checker references;
+  the three registered checkers implemented as real payload validators
+  (structural evidence format, semantic claim-subject consistency,
+  dependency closure) dispatched by the checking pipeline; the strict
   seven-outcome fail-closed gate; the TCB inventory with trust classes,
   exclusions, and budget; three soundness levels with trust disclosure; the
-  KRN-PO obligation registry; and untrusted-versus-trusted-checker separation.
+  KRN-PO obligation registry; and untrusted-versus-trusted-checker
+  separation.
 CEP:WHY: design.md L0-FOUNDATION-019/020 requires every accepted derivation
   to be checked by a small trusted kernel whose decisions are deterministic
   and whose soundness obligations are explicit; certificate production is
   untrusted and never self-accepting.
-CEP:CLASS: CC
+CEP:CLASS: CEP-2
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; the pipeline returns accept/reject with a named
   reason; no panics.
 CEP:ASSUMES: Lean 4 core only; the checker registry is declared data; the
   kernel trusts only its own step re-execution.
-CEP:COST: checkPipeline is O(steps); gate O(steps); audits O(inventory).
+CEP:COST: checkPipeline is O(steps + evidence + dependencies); gate
+  O(steps); audits O(inventory).
 CEP:EVIDENCE: design.md L0-FOUNDATION-019 (certificates, checking,
   independent verification), L0-FOUNDATION-020 (kernel TCB, soundness);
   module theorems and examples.
@@ -39,22 +44,70 @@ inductive EvidenceKind where
   | computationTrace : String -> EvidenceKind
 deriving DecidableEq, Repr
 
+/-- The evidence families of design.md 019 §4.1: each certificate kind has
+its own checker, so each evidence kind belongs to exactly one family. -/
+inductive EvidenceFamily where
+  | derivation
+  | model
+  | trace
+deriving DecidableEq, Repr
+
+/-- The family of an evidence kind. -/
+def EvidenceKind.family : EvidenceKind -> EvidenceFamily
+  | .derivationRef _ => .derivation
+  | .modelWitness _ => .model
+  | .computationTrace _ => .trace
+
 /-- A proof certificate envelope: who claims what, with which evidence
-kind, and which checker validates it. Production is untrusted; the envelope
-is data that any party can produce. -/
+kind, and which checker validates it. The claim names exactly one subject —
+a term (`claimTerm`) or a proposition (`claimProp`) — and `deps` lists the
+dependency references the certificate rests on (design.md 019 §2.3:
+dependency references are part of the certificate object). Production is
+untrusted; the envelope is data that any party can produce. -/
 structure CertEnvelope where
   claim : String
   producer : String
   evidenceKind : EvidenceKind
   checkerName : String
+  claimTerm : String
+  claimProp : String
+  deps : List String
 deriving DecidableEq, Repr
 
 /-- The declared checker registry: which checkers exist and what they
 check. Production outside this registry is rejected. -/
 def checkerRegistry : List String := ["kernel-derivation", "model-check", "trace-replay"]
 
+/-- The evidence family each registered checker implements (design.md 019
+§4.1: each certificate kind has its own checker). -/
+def checkerFamily : String -> Option EvidenceFamily
+  | "kernel-derivation" => some .derivation
+  | "model-check" => some .model
+  | "trace-replay" => some .trace
+  | _ => none
+
+/-- Does the envelope's declared checker implement the checker for its
+evidence family? A mismatched checker/payload pair is blocked, never
+accepted (design.md 019 §4.1). -/
+def checkerMatchesPayload (e : CertEnvelope) : Bool :=
+  checkerFamily e.checkerName = some e.evidenceKind.family
+
+/-- Does `s` carry the prefix `p` with a nonempty remainder? Computed over
+the character lists so the check reduces under `rfl` (String.slice and
+iterator-based operations do not reduce in the kernel). -/
+def prefixedNonempty (p s : String) : Bool :=
+  List.isPrefixOf p.toList s.toList && s.toList.length > p.toList.length
+
+/-- Declared payload formats (design.md 019 §2.2: structural validation):
+an evidence payload is a `kind/identifier` reference — `drv/` for
+derivations, `mdl/` for model witnesses, `trc/` for computation traces —
+with a nonempty identifier. -/
+def derivationRefWf (s : String) : Bool := prefixedNonempty "drv/" s
+def modelWitnessWf (s : String) : Bool := prefixedNonempty "mdl/" s
+def computationTraceWf (s : String) : Bool := prefixedNonempty "trc/" s
+
 /-- Envelope well-formedness: nonempty claim and producer, and the checker
-must be declared. -/
+must be declared. The real payload validation happens in the pipeline. -/
 def CertEnvelope.wf (e : CertEnvelope) : Bool :=
   !e.claim.isEmpty && !e.producer.isEmpty
   && checkerRegistry.contains e.checkerName
@@ -69,12 +122,13 @@ theorem CertEnvelope_wf_rejects_undeclared (e : CertEnvelope)
 /-! ## The checking pipeline (design.md L0-FOUNDATION-019) -/
 
 /-- The kernel-side check steps over an envelope: structural validity,
-checker registration, and evidence presence. Each step is a pure function. -/
+checker registration, and evidence validation dispatched to the matching
+registered checker. Each step is a pure function. -/
 inductive CheckStep where
   | structural
   | registration
-  | evidencePresence
-deriving DecidableEq, Repr, DecidableEq
+  | evidence
+deriving DecidableEq, Repr
 
 /-- One step's outcome. -/
 inductive StepResult where
@@ -82,24 +136,145 @@ inductive StepResult where
   | fail : String -> StepResult
 deriving DecidableEq, Repr
 
-/-- Run one check step over an envelope. -/
+/-! ## The three registered checkers (design.md L0-FOUNDATION-019 §4.1) -/
+
+/-- A dependency reference is well formed: nonempty and without whitespace
+(design.md 019 §2.3 dependency references; CERT-INV-006: every required
+dependency is validated). -/
+def depRefWf (d : String) : Bool :=
+  !d.isEmpty && d.toList.all (fun c => !c.isWhitespace)
+
+/-- The dependency-closure check (CERT-INV-006): the declared dependencies
+of an accepted certificate must be nonempty and each reference well formed.
+Every registered checker enforces this closure. -/
+def checkDependencies (e : CertEnvelope) : StepResult :=
+  if e.deps.isEmpty then .fail "empty-dependencies"
+  else if e.deps.all depRefWf then .pass else .fail "malformed-dependency"
+
+/-- The structural checker `kernel-derivation`: validates derivation
+payloads — presence and the declared `drv/` evidence format — and enforces
+the dependency closure. -/
+def checkerKernelDerivation (e : CertEnvelope) : StepResult :=
+  match e.evidenceKind with
+  | .derivationRef s =>
+    if s.isEmpty then .fail "empty-evidence"
+    else if derivationRefWf s then checkDependencies e
+    else .fail "malformed-derivation-ref"
+  -- unreachable given `checkerMatchesPayload`; kept total
+  | _ => .fail "checker-payload-mismatch"
+
+/-- The semantic checker `model-check`: validates model witnesses and the
+claim's term/prop subject fields — a model witness establishes a
+propositional claim, so the subject must be the proposition (`claimProp`
+populated, `claimTerm` empty, never both) — plus the dependency closure. -/
+def checkerModelCheck (e : CertEnvelope) : StepResult :=
+  match e.evidenceKind with
+  | .modelWitness s =>
+    if s.isEmpty then .fail "empty-evidence"
+    else if !modelWitnessWf s then .fail "malformed-model-witness"
+    else if !e.claimTerm.isEmpty || e.claimProp.isEmpty then
+      .fail "claim-subject-inconsistent"
+    else checkDependencies e
+  -- unreachable given `checkerMatchesPayload`; kept total
+  | _ => .fail "checker-payload-mismatch"
+
+/-- The dependency checker `trace-replay`: validates computation-trace
+payloads — presence and the declared `trc/` evidence format — and the
+declared dependency closure: dependencies must be nonempty and well formed
+(a replayed trace rests on the transition declarations it replays). -/
+def checkerTraceReplay (e : CertEnvelope) : StepResult :=
+  match e.evidenceKind with
+  | .computationTrace s =>
+    if s.isEmpty then .fail "empty-evidence"
+    else if computationTraceWf s then checkDependencies e
+    else .fail "malformed-trace-ref"
+  -- unreachable given `checkerMatchesPayload`; kept total
+  | _ => .fail "checker-payload-mismatch"
+
+/-- Payload validation: dispatch to the registered checker matching the
+envelope's evidence family (design.md 019 §4.1). A checker/payload mismatch
+is a named failure — it can never yield acceptance. -/
+def checkPayload (e : CertEnvelope) : StepResult :=
+  if checkerMatchesPayload e then
+    match e.checkerName with
+    | "kernel-derivation" => checkerKernelDerivation e
+    | "model-check" => checkerModelCheck e
+    | "trace-replay" => checkerTraceReplay e
+    -- unreachable given `checkerMatchesPayload`; kept total
+    | _ => .fail "undeclared-checker"
+  else .fail "checker-payload-mismatch"
+
+/-- Run one check step over an envelope. The evidence step performs real
+payload validation by the matching registered checker (design.md 019
+§4.1); a mismatched or failed check is a named failure, never acceptance. -/
 def runStep : CheckStep -> CertEnvelope -> StepResult
   | .structural, e => if e.claim.isEmpty then .fail "empty-claim" else .pass
   | .registration, e => if checkerRegistry.contains e.checkerName then .pass else .fail "undeclared-checker"
-  | .evidencePresence, e =>
-    match e.evidenceKind with
-    | .derivationRef s => if s.isEmpty then .fail "empty-evidence" else .pass
-    | .modelWitness s => if s.isEmpty then .fail "empty-evidence" else .pass
-    | .computationTrace s => if s.isEmpty then .fail "empty-evidence" else .pass
+  | .evidence, e => checkPayload e
 
 /-- The full pipeline: all steps in declared order; the first failure names
-the reason. -/
+the reason. The pipeline dispatches every envelope to the matching
+registered checker, so arbitrary evidence content cannot reach acceptance
+(CERT-INV-004: acceptance implies validity under the declared certificate
+semantics). -/
 def checkPipeline (e : CertEnvelope) : StepResult :=
-  let steps : List CheckStep := [.structural, .registration, .evidencePresence]
+  let steps : List CheckStep := [.structural, .registration, .evidence]
   steps.foldl (fun acc st =>
     match acc with
     | .fail r => .fail r
     | .pass => runStep st e) .pass
+
+/-- A well-formed derivation envelope used by the pipeline examples. -/
+def envDerivationOk : CertEnvelope where
+  claim := "c"
+  producer := "p"
+  evidenceKind := .derivationRef "drv/d1"
+  checkerName := "kernel-derivation"
+  claimTerm := ""
+  claimProp := "P"
+  deps := ["dep-1"]
+
+/-- An envelope with an empty claim. -/
+def envEmptyClaim : CertEnvelope where
+  claim := ""
+  producer := "p"
+  evidenceKind := .modelWitness "mdl/w"
+  checkerName := "kernel-derivation"
+  claimTerm := ""
+  claimProp := "P"
+  deps := ["dep-1"]
+
+/-- A mismatched envelope: a model witness offered to the structural
+derivation checker. -/
+def envMismatched : CertEnvelope where
+  claim := "c"
+  producer := "p"
+  evidenceKind := .modelWitness "mdl/w"
+  checkerName := "kernel-derivation"
+  claimTerm := ""
+  claimProp := "P"
+  deps := ["dep-1"]
+
+/-- An envelope with no declared dependencies. -/
+def envNoDeps : CertEnvelope where
+  claim := "c"
+  producer := "p"
+  evidenceKind := .computationTrace "trc/t1"
+  checkerName := "trace-replay"
+  claimTerm := ""
+  claimProp := "P"
+  deps := []
+
+/-- A model witness offered for a term claim: the semantic checker rejects
+the inconsistent subject fields. -/
+def envTermWitness : CertEnvelope where
+  claim := "c"
+  producer := "p"
+  evidenceKind := .modelWitness "mdl/w"
+  checkerName := "model-check"
+  claimTerm := "t1"
+  claimProp := ""
+  deps := ["dep-1"]
 
 /-- The pipeline is deterministic. -/
 theorem checkPipeline_det (e : CertEnvelope) : checkPipeline e = checkPipeline e := rfl
@@ -107,13 +282,29 @@ theorem checkPipeline_det (e : CertEnvelope) : checkPipeline e = checkPipeline e
 /-- An envelope with an empty claim fails at the structural step (concrete
 case). -/
 theorem checkPipeline_empty_claim :
-    checkPipeline { claim := "", producer := "p", evidenceKind := .modelWitness "w", checkerName := "kernel-derivation" }
-      = .fail "empty-claim" := rfl
+    checkPipeline envEmptyClaim = .fail "empty-claim" := rfl
 
-/-- A well-formed envelope passes the pipeline (representative acceptance). -/
+/-- A well-formed envelope passes the pipeline: the structural step, the
+registration step, and the real payload check by the matching registered
+checker all pass (representative acceptance). -/
 theorem checkPipeline_accepts_rep :
-    checkPipeline { claim := "c", producer := "p", evidenceKind := .derivationRef "d1", checkerName := "kernel-derivation" }
-      = .pass := rfl
+    checkPipeline envDerivationOk = .pass := rfl
+
+/-- Wrong checker for the payload: a model witness offered to the
+structural derivation checker is blocked with a named mismatch — never
+accepted (design.md 019 §4.1). -/
+theorem checkPipeline_mismatch_blocked :
+    checkPipeline envMismatched = .fail "checker-payload-mismatch" := rfl
+
+/-- An envelope with no declared dependencies fails the dependency closure
+(CERT-INV-006): every accepted certificate validates its dependencies. -/
+theorem checkPipeline_empty_deps_blocked :
+    checkPipeline envNoDeps = .fail "empty-dependencies" := rfl
+
+/-- A model witness cannot establish a term claim: the semantic checker
+rejects the inconsistent subject fields. -/
+theorem checkPipeline_claim_subject_inconsistent :
+    checkPipeline envTermWitness = .fail "claim-subject-inconsistent" := rfl
 
 /-! ## Kernel soundness obligations (design.md L0-FOUNDATION-020) -/
 
@@ -191,7 +382,8 @@ structure VerifyEnvelopeState where
 deriving DecidableEq, Repr
 
 /-- The acceptance condition once every gate guard holds: a well-formed
-envelope whose checking pipeline has passed. -/
+envelope whose checking pipeline — including the real payload check by the
+matching registered checker — has passed. -/
 def verifyEnvelopeAccepts (e : CertEnvelope) : Bool :=
   e.wf && checkPipeline e = StepResult.pass
 
@@ -204,6 +396,7 @@ def verifyEnvelope (s : VerifyEnvelopeState) : VerificationResult :=
   else if !s.axiomOk then .axiomPolicyViolation
   else if !s.internalOk then .internalFailure
   else if !checkerRegistry.contains s.env.checkerName then .unsupported
+  else if !checkerMatchesPayload s.env then .unsupported
   else if verifyEnvelopeAccepts s.env then .accepted else .rejected
 
 /-- A resource-exhausted gate returns the exhaustion outcome, not success
@@ -268,6 +461,20 @@ theorem verifyEnvelope_undeclared_checker_unsupported (s : VerifyEnvelopeState)
   rw [hres, henv, hax, hint, hchk]
   rfl
 
+/-- A declared checker that does not match the envelope's evidence family
+yields `unsupported` (design.md 019 §4.1: each certificate kind has its own
+checker; a checker for another certificate language does not implement the
+required one). The mismatched envelope is blocked, never accepted. -/
+theorem verifyEnvelope_mismatch_unsupported (s : VerifyEnvelopeState)
+    (hres : s.resourceOk = true) (henv : s.envValid = true)
+    (hax : s.axiomOk = true) (hint : s.internalOk = true)
+    (hchk : checkerRegistry.contains s.env.checkerName = true)
+    (hm : checkerMatchesPayload s.env = false) :
+    verifyEnvelope s = .unsupported := by
+  unfold verifyEnvelope
+  rw [hres, henv, hax, hint, hchk, hm]
+  rfl
+
 /-- Acceptance is always backed by a passed check: the gate never accepts
 an envelope whose pipeline did not pass (design.md L0-FOUNDATION-020 §13,
 governing invariant). -/
@@ -286,8 +493,10 @@ theorem verifyEnvelope_accepted_backs_pipeline (s : VerifyEnvelopeState)
         · split at h
           · simp at h
           · split at h
-            · simp_all [verifyEnvelopeAccepts]
             · simp at h
+            · split at h
+              · simp_all [verifyEnvelopeAccepts]
+              · simp at h
 
 /-! ## The trusted computing base inventory (design.md L0-FOUNDATION-020 §16) -/
 
@@ -748,21 +957,32 @@ theorem kernelObligations_discharged_count :
 
 /-! ## Smoke examples -/
 
-example : CertEnvelope.wf { claim := "c", producer := "p", evidenceKind := .computationTrace "t1", checkerName := "trace-replay" } = true := rfl
+example : CertEnvelope.wf { claim := "c", producer := "p", evidenceKind := .computationTrace "trc/t1", checkerName := "trace-replay", claimTerm := "", claimProp := "P", deps := ["dep-1"] } = true := rfl
 
-example : (runStep .structural { claim := "", producer := "p", evidenceKind := .modelWitness "w", checkerName := "kernel-derivation" }) = .fail "empty-claim" := rfl
+example : (runStep .structural { claim := "", producer := "p", evidenceKind := .modelWitness "mdl/w", checkerName := "kernel-derivation", claimTerm := "", claimProp := "P", deps := ["dep-1"] }) = .fail "empty-claim" := rfl
 
-example : (runStep .registration { claim := "c", producer := "p", evidenceKind := .modelWitness "w", checkerName := "mystery" }) = .fail "undeclared-checker" := rfl
+example : (runStep .registration { claim := "c", producer := "p", evidenceKind := .modelWitness "mdl/w", checkerName := "mystery", claimTerm := "", claimProp := "P", deps := ["dep-1"] }) = .fail "undeclared-checker" := rfl
 
-example : (checkPipeline { claim := "c", producer := "p", evidenceKind := .modelWitness "", checkerName := "model-check" }) = .fail "empty-evidence" := rfl
+example : (checkPipeline { claim := "c", producer := "p", evidenceKind := .modelWitness "", checkerName := "model-check", claimTerm := "", claimProp := "P", deps := ["dep-1"] }) = .fail "empty-evidence" := rfl
+
+example : checkerMatchesPayload { claim := "c", producer := "p", evidenceKind := .modelWitness "mdl/w", checkerName := "kernel-derivation", claimTerm := "", claimProp := "P", deps := ["dep-1"] } = false := rfl
 
 example : RoleSeparation.ok { producer := "prover", checker := "kernel" } = true := rfl
 
-example : verifyEnvelope { env := { claim := "c", producer := "p", evidenceKind := .derivationRef "d1", checkerName := "kernel-derivation" }, envValid := true, axiomOk := true, internalOk := true, resourceOk := true } = .accepted := rfl
+/-- Valid envelope accepted: the gate accepts only a well-formed envelope
+whose matching registered checker validated the payload. -/
+example : verifyEnvelope { env := { claim := "c", producer := "p", evidenceKind := .derivationRef "drv/d1", checkerName := "kernel-derivation", claimTerm := "", claimProp := "P", deps := ["dep-1"] }, envValid := true, axiomOk := true, internalOk := true, resourceOk := true } = .accepted := rfl
 
-example : verifyEnvelope { env := { claim := "c", producer := "p", evidenceKind := .modelWitness "w", checkerName := "mystery" }, envValid := true, axiomOk := true, internalOk := true, resourceOk := true } = .unsupported := rfl
+/-- Wrong checker for the payload: blocked as `unsupported`, never
+accepted (design.md 019 §4.1). -/
+example : verifyEnvelope { env := { claim := "c", producer := "p", evidenceKind := .modelWitness "mdl/w", checkerName := "kernel-derivation", claimTerm := "", claimProp := "P", deps := ["dep-1"] }, envValid := true, axiomOk := true, internalOk := true, resourceOk := true } = .unsupported := rfl
 
-example : verifyEnvelope { env := { claim := "c", producer := "p", evidenceKind := .modelWitness "w", checkerName := "model-check" }, envValid := true, axiomOk := true, internalOk := true, resourceOk := false } = .resourceExhausted := rfl
+/-- Empty-dependency envelope blocked: the gate rejects it (CERT-INV-006). -/
+example : verifyEnvelope { env := { claim := "c", producer := "p", evidenceKind := .computationTrace "trc/t1", checkerName := "trace-replay", claimTerm := "", claimProp := "P", deps := [] }, envValid := true, axiomOk := true, internalOk := true, resourceOk := true } = .rejected := rfl
+
+example : verifyEnvelope { env := { claim := "c", producer := "p", evidenceKind := .modelWitness "mdl/w", checkerName := "mystery", claimTerm := "", claimProp := "P", deps := ["dep-1"] }, envValid := true, axiomOk := true, internalOk := true, resourceOk := true } = .unsupported := rfl
+
+example : verifyEnvelope { env := { claim := "c", producer := "p", evidenceKind := .modelWitness "mdl/w", checkerName := "model-check", claimTerm := "", claimProp := "P", deps := ["dep-1"] }, envValid := true, axiomOk := true, internalOk := true, resourceOk := false } = .resourceExhausted := rfl
 
 example : kernelOpAdmissible .unboundedSearch = false := rfl
 

@@ -125,7 +125,7 @@ def LivTrace.linked (t : LivTrace) : Bool := livStepsLinkedFrom t.start t.steps
 /-- The final configuration of a trace: the destination of the last step,
 or the start when there are no steps. -/
 def livTraceFinal (t : LivTrace) : LivConfig :=
-  t.steps.foldl (fun acc s => s.dst) t.start
+  t.steps.foldl (fun _ s => s.dst) t.start
 
 /-- Maximality (spec §3.3): a finite trace is maximal when it ends in a
 terminal configuration; a stuck-ending trace is maximal but is not

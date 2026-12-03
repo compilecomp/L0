@@ -2,18 +2,20 @@
 CEP:WHAT: Static environment analyses of the L0 declaration environment: logical
   dependency graph construction, transitive logical reachability, circular proof
   dependency detection with witness paths, per-declaration well-formedness checks,
-  unused declaration audit, the environment-wide validation pipeline that reports
-  every failure as a Diagnostic, and duplicate-safe environment construction.
+  unused declaration audit, unused-axiom diagnostics (L0-W003), the
+  environment-wide validation pipeline that reports every failure as a Diagnostic,
+  and duplicate-safe environment construction.
 CEP:WHY: design.md 10 requires a strict module and dependency discipline: explicit declarations, explicit imports, an acyclic dependency graph, and distinguishable logical vs computational dependencies.
 CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: All failures surface as Diagnostic values; functions are total; no panics.
 CEP:ASSUMES: Declaration names within one environment are unique (Env.insert enforces this).
-CEP:COST: validate and findCycle are O(N*(N+E)) worst case for N declarations and E logical edges; reachable, duplicates, and unusedDeclarations are O(N*(N+E)); the remaining checks are O(N*E). Breakdown in docs/Env.md.
+CEP:COST: validate and findCycle are O(N*(N+E)) worst case for N declarations and E logical edges; reachable, duplicates, and unusedDeclarations are O(N*(N+E)); unusedAxiomDiags is O(A*(N+E)) for A axioms; the remaining checks are O(N*E). Breakdown in docs/Env.md.
 CEP:EVIDENCE: design.md 10, 12; module examples.
 -/
 
 import L0.Basic
+import L0.Axiom
 
 /-! ## Dependency graph and reachability (design.md 10) -/
 
@@ -245,8 +247,10 @@ def Env.unusedDeclarations (e : Env) : List Diagnostic :=
 /-! ## Validation pipeline and construction -/
 
 /-- Full environment validation: runs `Env.duplicates`, `Env.undeclaredDeps`,
-`Env.axiomChecks`, `Env.theoremChecks`, `Env.findCycle`, `Env.incompleteDeps`, and
-`Env.unusedDeclarations`, in exactly that order, concatenating the results. A
+`Env.axiomChecks`, `Env.theoremChecks`, `Env.findCycle`, `Env.incompleteDeps`,
+`Env.unusedDeclarations`, and the `Axiom.unusedAxiomDiags` unused-axiom audit
+(design.md 7.2 L0-W003, one diagnostic per axiom that no other declaration
+references logically), in exactly that order, concatenating the results. A
 found cycle is reported as one L0-E008 with subject equal to the first witness
 name and detail `circular proof dependency <rendered path>`, e.g.
 `circular proof dependency A -> B -> A`. -/
@@ -262,6 +266,7 @@ def Env.validate (e : Env) : List Diagnostic :=
                detail := "circular proof dependency " ++ Env.renderPath p }])
     ++ Env.incompleteDeps e
     ++ Env.unusedDeclarations e
+    ++ Axiom.unusedAxiomDiags e
 
 /-- Insertion loop of `Env.build`: folds the declarations into `acc` in order
 with `Env.insert` and stops at the first duplicate name. -/
@@ -313,5 +318,18 @@ example : (Env.build
        axMeta := none, cert := none, status := .certified },
      { name := "A", kind := .axiomD, ty := none, logic := none, deps := [],
        axMeta := none, cert := none, status := .certified }]).fst = none := by decide
+
+-- the validation pipeline surfaces the unused-axiom audit (design.md 7.2
+-- L0-W003) for an axiom that no other declaration references logically
+private def exMetaW003 : AxiomMeta :=
+  { category := .foundational, scope := .global, author := "a",
+    description := "d", justification := "j", consistency := "c" }
+
+example : ((Env.validate
+    [{ name := "B", kind := .axiomD, ty := none, logic := none, deps := [],
+       axMeta := some exMetaW003, cert := none, status := .certified }]).filter
+    (fun d => d.code == DiagCode.W003)) =
+    [{ code := .W003, subject := "B", detail := DiagCode.description .W003 }] := by
+  decide
 
 end L0

@@ -1,9 +1,10 @@
 /- CEP:FILE: L0/Generate.lean
 CEP:WHAT: Materialized and symbolic collections and verified code generation
   (L0-FOUNDATION-002 sections 9-15): the three separate quantities, symbolic
-  collection descriptions, the generation gate that rejects unverified inputs,
-  generation reports, evidence-carrying correctness obligations, repair
-  proposals, subsystem error codes, and the trust boundary.
+  collection descriptions, the generation gate that rejects unverified inputs
+  and consumes the collection's coverage certificate, generation reports,
+  evidence-carrying correctness obligations, repair proposals with the three
+  separate claims of 10.6, subsystem error codes, and the trust boundary.
 CEP:WHY: design.md L0-FOUNDATION-002 9.1-15 requires discovery and generation
   to be separate constructs, requires generation to consume only verified
   collections, and forbids conflating what was materialized, what was described
@@ -125,9 +126,12 @@ gate's conditions are explicit data, not Prop coercions. -/
 def declaredHas (ds : List String) (c : String) : Bool := ds.any (fun x => x == c)
 
 /-- The verification gate (10.1): generation is admitted only for collections
-whose run finished with certificate-level verification. The gate reads the
-collection's declared status and the evidence available; it returns acceptance
-or a diagnostic, never silence. -/
+whose run finished with certificate-level verification AND whose coverage
+certificate is present and passes its own acceptance gate. A missing or
+unchecked certificate means the collection is only symbolic, so generation of
+artifacts that need materialized members is rejected with the
+`symbolicNeedsMaterialized` diagnostic. The gate returns acceptance or a
+diagnostic, never silence. -/
 def generateGate (d : GenDecl) (declared : List String)
     (coverage : Option CoverageCertificate) (verified : Bool) : List GenDiag :=
   let nameD : List GenDiag := if d.name.isEmpty then [.emptyName] else []
@@ -135,23 +139,39 @@ def generateGate (d : GenDecl) (declared : List String)
   let verifiedD : List GenDiag :=
     if verified then []
     else [.unverifiedCollection]
-  nameD ++ knownD ++ verifiedD
+  let covD : List GenDiag :=
+    match coverage with
+    | none => [.symbolicNeedsMaterialized]
+    | some c => if c.check then [] else [.symbolicNeedsMaterialized]
+  nameD ++ knownD ++ verifiedD ++ covD
 
 /-- The gate accepts exactly the declarations whose collection is declared and
-verified and whose name is present (10.1). -/
+verified and whose coverage certificate is present and checked (10.1). -/
 theorem generateGate_accepts_iff_verified (d : GenDecl) (declared : List String)
-    (cov : Option CoverageCertificate) (h : verified = true)
-    (hn : d.name.isEmpty = false) (hk : declaredHas declared d.collection = true) :
-    generateGate d declared cov verified = [] := by
+    (c : CoverageCertificate) (h : verified = true)
+    (hn : d.name.isEmpty = false) (hk : declaredHas declared d.collection = true)
+    (hcov : c.check = true) :
+    generateGate d declared (some c) verified = [] := by
   unfold generateGate
-  simp [h, hn, hk]
+  simp [h, hn, hk, hcov]
 
 /-- The gate rejects a declaration whose collection is not verified, whatever
 the coverage evidence says: evidence of coverage is not verification (10.1). -/
 theorem generateGate_rejects_unverified (d : GenDecl) (declared : List String)
-    (cov : Option CoverageCertificate) (h : verified = false)
-    (hn : d.name.isEmpty = false) (hk : declaredHas declared d.collection = true) :
-    generateGate d declared cov verified = [.unverifiedCollection] := by
+    (c : CoverageCertificate) (h : verified = false)
+    (hn : d.name.isEmpty = false) (hk : declaredHas declared d.collection = true)
+    (hcov : c.check = true) :
+    generateGate d declared (some c) verified = [.unverifiedCollection] := by
+  unfold generateGate
+  simp [h, hn, hk, hcov]
+
+/-- A collection with no coverage certificate is only symbolic: the gate
+rejects its generation with `symbolicNeedsMaterialized` even when the run
+itself was verified (10.1). -/
+theorem generateGate_rejects_none_coverage (d : GenDecl) (declared : List String)
+    (h : verified = true) (hn : d.name.isEmpty = false)
+    (hk : declaredHas declared d.collection = true) :
+    generateGate d declared none verified = [.symbolicNeedsMaterialized] := by
   unfold generateGate
   simp [h, hn, hk]
 
@@ -197,18 +217,54 @@ theorem genReportOf_partition_rep :
 
 /-! ## Repair generation (design.md L0-FOUNDATION-002 10.6) -/
 
-/-- A repair proposal: repairs are proposals with evidence; they are not
-guaranteed fixes unless the guarantee is separately certified. -/
+/-- A repair proposal (10.6): repairs are proposals with evidence. The three
+separate claims of 10.6 each carry their own evidence reference: defect
+elimination, valid behavior preservation, and no new prohibited behavior. The
+equivalence relation and the specification are declared through the evidence
+references, not assumed. `guaranteed` is the overall verdict; it is honest
+only when all three separate claims hold (checked by `RepairProposal.verdict`). -/
 structure RepairProposal where
   target : String
   edit : String
+  defectEliminated : Bool
+  defectEvidence : String
+  behaviorPreserved : Bool
+  behaviorEvidence : String
+  noNewProhibited : Bool
+  prohibitedEvidence : String
   guaranteed : Bool
   evidenceRef : String
 deriving DecidableEq, Repr
 
-/-- A repair may claim a guarantee only with evidence (10.6). -/
+/-- The repair acceptance check (10.6): all three separate claims must hold,
+each with its own nonempty evidence reference. A proposal with any claim
+false, or with a claim lacking its evidence, is not accepted, whatever the
+overall verdict claims. -/
 def RepairProposal.ok (r : RepairProposal) : Bool :=
-  !r.target.isEmpty && (!r.guaranteed || !r.evidenceRef.isEmpty)
+  !r.target.isEmpty
+  && r.defectEliminated && !r.defectEvidence.isEmpty
+  && r.behaviorPreserved && !r.behaviorEvidence.isEmpty
+  && r.noNewProhibited && !r.prohibitedEvidence.isEmpty
+
+/-- The honest overall verdict (10.6): a repair may be called guaranteed only
+when it is accepted (all three claims hold with evidence) and the verdict
+flag is set. -/
+def RepairProposal.verdict (r : RepairProposal) : Bool :=
+  r.ok && r.guaranteed
+
+/-- If any of the three separate claims is false, the repair is not accepted
+(10.6). -/
+theorem RepairProposal.ok_needs_all_claims (r : RepairProposal)
+    (h : r.defectEliminated = false \/ r.behaviorPreserved = false \/
+        r.noNewProhibited = false) :
+    RepairProposal.ok r = false := by
+  unfold RepairProposal.ok
+  cases h with
+  | inl h => simp [h]
+  | inr h =>
+      cases h with
+      | inl h => simp [h]
+      | inr h => simp [h]
 
 /-! ## Trust boundary (design.md L0-FOUNDATION-002 15) -/
 
@@ -242,9 +298,21 @@ example : quantitiesOk 5 { materialized := 3, symbolic := 1, notCollected := 2 }
 
 example : SymbolicCollection.ok { name := "bugs", domainRef := "heap", quantifierVar := "b", description := "buffer overrun" } = true := rfl
 
-example : generateGate { name := "g", collection := "bugs", kind := .regressionTests } ["bugs"] (some { collection := "bugs", coverage := Coverage.measured' 4 4, predicateCorrectEvidence := true, verifierId := "kernel" }) true = [] := rfl
+/-- The gate accepts a verified collection with a checked coverage
+certificate (10.1). -/
+example : generateGate { name := "g", collection := "bugs", kind := .regressionTests } ["bugs"] (some { collection := "bugs", coverage := Coverage.measured' 4 4, predicateCorrectEvidence := true, verifierId := "kernel", enumerationTheorem := some "thm-enum", terminationTheorem := some "thm-term", identityTheorem := some "thm-idty", predicateTheorem := none, examinedSetId := "E=D" }) true = [] := rfl
 
-example : generateGate { name := "g", collection := "bugs", kind := .regressionTests } ["bugs"] none false = [.unverifiedCollection] := rfl
+/-- An unverified run with no certificate is rejected on both counts (10.1). -/
+example : generateGate { name := "g", collection := "bugs", kind := .regressionTests } ["bugs"] none false = [.unverifiedCollection, .symbolicNeedsMaterialized] := rfl
+
+/-- A verified run with NO coverage certificate is symbolic: the gate rejects
+the generation (10.1, the `symbolicNeedsMaterialized` diagnostic is now
+produced). -/
+example : generateGate { name := "g", collection := "bugs", kind := .regressionTests } ["bugs"] none true = [.symbolicNeedsMaterialized] := rfl
+
+/-- An unchecked coverage certificate is as good as none: the gate still
+rejects (10.1). -/
+example : generateGate { name := "g", collection := "bugs", kind := .regressionTests } ["bugs"] (some { collection := "bugs", coverage := Coverage.measured' 4 4, predicateCorrectEvidence := true, verifierId := "kernel", enumerationTheorem := none, terminationTheorem := none, identityTheorem := none, predicateTheorem := none, examinedSetId := "" }) true = [.symbolicNeedsMaterialized] := rfl
 
 example : GenCorrectness.ok { artifact := "tests", claimed := true, evidenceRef := "cert-1" } = true := rfl
 
@@ -252,9 +320,21 @@ example : GenCorrectness.ok { artifact := "tests", claimed := true, evidenceRef 
 
 example : (genReportOf [some true, none, some false, some true]).produced = 2 := rfl
 
-example : RepairProposal.ok { target := "m1", edit := "bounds check", guaranteed := true, evidenceRef := "cert-2" } = true := rfl
+example : RepairProposal.ok { target := "m1", edit := "bounds check", defectEliminated := true, defectEvidence := "cert-d", behaviorPreserved := true, behaviorEvidence := "cert-b", noNewProhibited := true, prohibitedEvidence := "cert-p", guaranteed := true, evidenceRef := "cert-2" } = true := rfl
 
-example : RepairProposal.ok { target := "m1", edit := "bounds check", guaranteed := true, evidenceRef := "" } = false := rfl
+example : RepairProposal.ok { target := "m1", edit := "bounds check", defectEliminated := true, defectEvidence := "cert-d", behaviorPreserved := true, behaviorEvidence := "cert-b", noNewProhibited := true, prohibitedEvidence := "cert-p", guaranteed := true, evidenceRef := "" } = true := rfl
+
+/-- One false claim rejects the repair (10.6): behavior is not preserved. -/
+example : RepairProposal.ok { target := "m1", edit := "bounds check", defectEliminated := true, defectEvidence := "cert-d", behaviorPreserved := false, behaviorEvidence := "cert-b", noNewProhibited := true, prohibitedEvidence := "cert-p", guaranteed := true, evidenceRef := "cert-2" } = false := rfl
+
+/-- A claim without its evidence reference rejects the repair (10.6). -/
+example : RepairProposal.ok { target := "m1", edit := "bounds check", defectEliminated := true, defectEvidence := "", behaviorPreserved := true, behaviorEvidence := "cert-b", noNewProhibited := true, prohibitedEvidence := "cert-p", guaranteed := true, evidenceRef := "cert-2" } = false := rfl
+
+/-- The overall verdict is honest: `guaranteed = true` with a false claim
+carries no guarantee (10.6). -/
+example : RepairProposal.verdict { target := "m1", edit := "bounds check", defectEliminated := true, defectEvidence := "cert-d", behaviorPreserved := false, behaviorEvidence := "cert-b", noNewProhibited := true, prohibitedEvidence := "cert-p", guaranteed := true, evidenceRef := "cert-2" } = false := rfl
+
+example : RepairProposal.verdict { target := "m1", edit := "bounds check", defectEliminated := true, defectEvidence := "cert-d", behaviorPreserved := true, behaviorEvidence := "cert-b", noNewProhibited := true, prohibitedEvidence := "cert-p", guaranteed := true, evidenceRef := "cert-2" } = true := rfl
 
 example : trustPlacementOk [.insideGates, .outsideSearch] = true := rfl
 

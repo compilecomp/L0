@@ -2,9 +2,11 @@
 CEP:WHAT: The higher-order layer of L0 (L0-FOUNDATION-002 section 2): function and
   predicate types, typed lambda terms with capture-avoiding substitution, function
   declarations, the four lifted judgments, higher-order quantifiers with
-  instantiation and beta reduction, extensionality as declared data, the two
-  semantics profiles with their mechanical claim rule, and the logical-isolation
-  bridge gate.
+  instantiation and beta reduction, extensionality as declared data, definitional
+  equality with an explicit eta rule (genuine eta-normalization when enabled),
+  the two semantics profiles with their mechanical claim rule and explicit
+  principle governance (classical, extensionality, choice), and the
+  logical-isolation bridge gate.
 CEP:WHY: design.md L0-FOUNDATION-002 2.1-2.9 extends the foundation with typed
   higher-order reasoning; every construct is explicit data so no implicit
   semantics can enter a proof.
@@ -14,7 +16,9 @@ CEP:FAILURE: Total functions; fallible operations return Option or Except; no pa
 CEP:ASSUMES: Lean 4 core only; builds on the shared foundation types of L0.Basic
   (Srt, Lit, LogicId, Name).
 CEP:COST: Substitution and fv are O(size of term); typing is O(term * context);
-  profile and bridge checks are O(number of declared entries).
+  beta and eta normalization are O(fuel * size of term); defEq is two
+  normalizations plus a comparison; profile and bridge checks are O(number of
+  declared entries).
 CEP:EVIDENCE: design.md L0-FOUNDATION-002 2.1-2.9; module theorems and examples.
 -/
 
@@ -68,10 +72,10 @@ def HoTerm.fv : HoTerm -> List (String × HoTy)
   | .hlit _ => []
   | .hcon _ _ => []
   | .happ f a => f.fv ++ a.fv
-  | .hlam x A b => b.fv.filter (fun p => p.1 != x)
+  | .hlam x _ b => b.fv.filter (fun p => p.1 != x)
   | .heq a b => a.fv ++ b.fv
-  | .hall x A b => b.fv.filter (fun p => p.1 != x)
-  | .hex x A b => b.fv.filter (fun p => p.1 != x)
+  | .hall x _ b => b.fv.filter (fun p => p.1 != x)
+  | .hex x _ b => b.fv.filter (fun p => p.1 != x)
 
 /-- Capture-avoiding substitution with conservative blocking: occurrences of
 `x` under a binder of the same name are left untouched rather than renamed.
@@ -120,7 +124,47 @@ def HoTerm.betaStep : HoTerm -> Option HoTerm
     | none => match b.betaStep with
       | some b' => some (.heq a b')
       | none => none
-  | t => none
+  | _ => none
+
+/-- One eta-reduction step at the leftmost-outermost redex (2.7): a lambda
+whose body applies its binder to a term in which the binder does not occur
+free (`fun x => f x`) reduces to `f`; the step also descends into
+applications, equalities, and quantifier bodies. Returns `none` when the term
+is in eta normal form under this strategy. -/
+def HoTerm.etaStep : HoTerm -> Option HoTerm
+  | .happ f a =>
+    match f.etaStep with
+    | some f' => some (.happ f' a)
+    | none => match a.etaStep with
+      | some a' => some (.happ f a')
+      | none => none
+  | .hlam x A b =>
+    match b with
+    | .happ g (.hvar y _) =>
+      if x == y && !g.hasFree x then some g
+      else
+        match b.etaStep with
+        | some b' => some (.hlam x A b')
+        | none => none
+    | _ =>
+      match b.etaStep with
+      | some b' => some (.hlam x A b')
+      | none => none
+  | .heq a b =>
+    match a.etaStep with
+    | some a' => some (.heq a' b)
+    | none => match b.etaStep with
+      | some b' => some (.heq a b')
+      | none => none
+  | .hall x A b =>
+    match b.etaStep with
+    | some b' => some (.hall x A b')
+    | none => none
+  | .hex x A b =>
+    match b.etaStep with
+    | some b' => some (.hex x A b')
+    | none => none
+  | _ => none
 
 /-- Fuel-bounded normalization: apply `betaStep` until `none` or fuel runs out. -/
 def HoTerm.betaNorm (fuel : Nat) (t : HoTerm) : HoTerm :=
@@ -128,6 +172,15 @@ def HoTerm.betaNorm (fuel : Nat) (t : HoTerm) : HoTerm :=
   | 0 => t
   | (n + 1) => match t.betaStep with
     | some t' => HoTerm.betaNorm n t'
+    | none => t
+
+/-- Fuel-bounded eta-normalization: apply `etaStep` until `none` or fuel runs
+out. -/
+def HoTerm.etaNorm (fuel : Nat) (t : HoTerm) : HoTerm :=
+  match fuel with
+  | 0 => t
+  | (n + 1) => match t.etaStep with
+    | some t' => HoTerm.etaNorm n t'
     | none => t
 
 /-- Instantiation of a quantifier body with an explicit closed witness (2.6):
@@ -251,17 +304,48 @@ inductive Semantics where
   | full
 deriving DecidableEq, Repr
 
-/-- A declared profile for a development. -/
+/-- A declared profile for a development. The three logical principles are
+explicit data (2.8, INV-15): classical reasoning, function extensionality,
+and choice are available only when the profile enables them; choice is
+disabled unless explicitly enabled by the selected profile or theory. -/
 structure HoProfile where
   name : String
   semantics : Semantics
+  classical : Bool
+  extensionality : Bool
+  choice : Bool
 deriving DecidableEq, Repr
 
-/-- The Henkin profile declaration of 2.8. -/
-def Ho.henkinProfile : HoProfile := { name := "henkin", semantics := .henkin }
+/-- The Henkin profile declaration of 2.8: classical reasoning and
+extensionality explicitly enabled, choice explicitly disabled — the exact
+principle configuration of the spec's example declaration. -/
+def Ho.henkinProfile : HoProfile :=
+  { name := "henkin", semantics := .henkin, classical := true, extensionality := true,
+    choice := false }
 
-/-- The full-semantics profile declaration of 2.8. -/
-def Ho.fullProfile : HoProfile := { name := "full", semantics := .full }
+/-- The full-semantics profile declaration of 2.8: every principle
+default-off — nothing is silently activated, and full-semantics claims are
+never mechanically accepted. -/
+def Ho.fullProfile : HoProfile :=
+  { name := "full", semantics := .full, classical := false, extensionality := false,
+    choice := false }
+
+/-- The principles whose use a profile must explicitly license (2.8, INV-15). -/
+inductive ProfilePrinciple where
+  | funExt
+  | classical
+  | choice
+deriving DecidableEq, Repr
+
+/-- Whether a profile allows a principle: each principle must be explicitly
+enabled by the selected profile or theory; nothing is implicitly available,
+and no source declaration may silently activate a principle (2.7-2.8,
+INV-15). -/
+def HoProfile.profileAllows (p : HoProfile) (pr : ProfilePrinciple) : Bool :=
+  match pr with
+  | .funExt => p.extensionality
+  | .classical => p.classical
+  | .choice => p.choice
 
 /-- A semantic claim made under a profile. -/
 structure SemClaim where
@@ -305,11 +389,16 @@ def FunExt.ok (e : FunExt) (env : HoEnv) : Bool :=
   !e.name.isEmpty && Ho.isProp env [] e.statement
 
 /-- Definitional equality of the higher-order layer (2.7): beta-normalization
-comparison; eta is an explicitly switchable rule, off by default. -/
+comparison; with `eta = true` the beta-normal forms are additionally
+eta-normalized before comparison, so `fun x => f x` (with `x` not free in
+`f`) and `f` are definitionally equal; with `eta = false` the comparison is
+plain beta-normal equality and the eta redex is left alone. -/
 def Ho.defEq (eta : Bool) (t t' : HoTerm) : Bool :=
+  let b1 := HoTerm.betaNorm 8 t
+  let b2 := HoTerm.betaNorm 8 t'
   if eta then
-    HoTerm.betaNorm 8 t == HoTerm.betaNorm 8 t'
-  else HoTerm.betaNorm 8 t == HoTerm.betaNorm 8 t'
+    HoTerm.etaNorm 8 b1 == HoTerm.etaNorm 8 b2
+  else b1 == b2
 
 /-! ## Logical isolation and bridges (design.md L0-FOUNDATION-002 2.9) -/
 
@@ -377,6 +466,12 @@ theorem Ho.claim_henkin_only (c : SemClaim)
     (h : c.profile.semantics = .full) : Ho.claimOf c = none := by
   simp [Ho.claimOf, h]
 
+/-- The full-semantics profile enables no principle: nothing is silently
+activated (2.8, INV-15). -/
+theorem Ho.fullProfile_allows_nothing (pr : ProfilePrinciple) :
+    HoProfile.profileAllows Ho.fullProfile pr = false := by
+  cases pr <;> rfl
+
 /-- Without any declared bridge, no cross-system move is possible (2.9). -/
 theorem Ho.unbridged_cross_false (bridges : List Bridge) (f t : LogicId)
     (h : bridges = []) : Ho.canCross bridges f t = false := by
@@ -396,6 +491,38 @@ example : HoTerm.betaNorm 8 (.happ (.hlam "x" (.hoBase .nat) (.hvar "x" (.hoBase
     = .hlit (.nat 5) := rfl
 
 example : Ho.claimOf { profile := Ho.fullProfile, proposition := .heq (.hlit (.nat 1)) (.hlit (.nat 1)) } = none := rfl
+
+/-- Under eta = true, `fun x => f x` and `f` are definitionally equal (2.7). -/
+example : Ho.defEq true
+    (.hlam "x" (.hoBase .nat)
+      (.happ (.hcon "f" (.arrow (.hoBase .nat) (.hoBase .nat))) (.hvar "x" (.hoBase .nat))))
+    (.hcon "f" (.arrow (.hoBase .nat) (.hoBase .nat))) = true := rfl
+
+/-- Under eta = false the same pair is NOT definitionally equal: the eta flag
+is a genuine rule, not a no-op. -/
+example : Ho.defEq false
+    (.hlam "x" (.hoBase .nat)
+      (.happ (.hcon "f" (.arrow (.hoBase .nat) (.hoBase .nat))) (.hvar "x" (.hoBase .nat))))
+    (.hcon "f" (.arrow (.hoBase .nat) (.hoBase .nat))) = false := rfl
+
+/-- Eta equality does not over-equate: distinct arguments stay distinct under
+eta = true. -/
+example : Ho.defEq true
+    (.happ (.hcon "f" (.arrow (.hoBase .nat) (.hoBase .nat))) (.hlit (.nat 1)))
+    (.happ (.hcon "f" (.arrow (.hoBase .nat) (.hoBase .nat))) (.hlit (.nat 2))) = false := rfl
+
+/-- Principle governance (2.8, INV-15): the Henkin profile explicitly
+enables extensionality and classical reasoning. -/
+example : HoProfile.profileAllows Ho.henkinProfile .funExt = true := rfl
+
+example : HoProfile.profileAllows Ho.henkinProfile .classical = true := rfl
+
+/-- Choice is disabled unless explicitly enabled (2.8). -/
+example : HoProfile.profileAllows Ho.henkinProfile .choice = false := rfl
+
+example : HoProfile.profileAllows Ho.fullProfile .choice = false := rfl
+
+example : HoProfile.profileAllows Ho.fullProfile .funExt = false := rfl
 
 example : Ho.canCross [] .constructive .classical = false := rfl
 

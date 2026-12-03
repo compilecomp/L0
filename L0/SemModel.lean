@@ -2,8 +2,9 @@
 CEP:WHAT: Semantic model architecture, model adequacy, target correspondence,
   and the multi-level verification architecture (L0-FOUNDATION-021/022): the
   model registry with adequacy declarations, the correspondence records that
-  tie models to external targets, the verification-level lattice with
-  justified refinement links, and the cross-level composition contract.
+  tie models to external targets with a declared approximation direction
+  (SEM-INV-009), the verification-level lattice with justified refinement
+  links, and the cross-level composition contract.
 CEP:WHY: design.md L0-FOUNDATION-021 requires L0 to never confuse a valid
   proof with a claim about an external target: every model carries an adequacy
   declaration and every correspondence carries evidence. design.md
@@ -15,8 +16,8 @@ CEP:FAILURE: Total functions; adequacy and correspondence checks return Bool
   or named rejections; no panics.
 CEP:ASSUMES: Lean 4 core only; adequacy is declared evidence, never proven
   here; the module records what must be discharged and by whom.
-CEP:COST: adequacyOk and correspondenceOk are O(1); refinementOk is
-  O(levels); composeVerdict is O(evidence).
+CEP:COST: AdequacyDecl.ok, Correspondence.ok, and validatesTargetClaim are
+  O(1); refinementOk is O(levels); composeVerdict is O(links).
 CEP:EVIDENCE: design.md L0-FOUNDATION-021 (adequacy, correspondence),
   L0-FOUNDATION-022 (levels, refinement, composition); module theorems and
   examples.
@@ -74,11 +75,37 @@ theorem ModelClaim_no_adequacy_rejected (c : ModelClaim)
 
 /-! ## Target correspondence (design.md L0-FOUNDATION-021) -/
 
+/-- The declared direction of a model-to-target correspondence (design.md
+021 §8.7; SEM-INV-009): sound over-approximation, sound
+under-approximation, partial correspondence, or equivalence. The direction
+bounds what any target-level claim built on the correspondence can assert,
+so it must be declared explicitly; `none` records that it was never
+declared, and a correspondence without a direction cannot validate a
+target-level claim. -/
+inductive CorrDirection where
+  | overApprox
+  | underApprox
+  | equivalent
+  -- the spec's "partial" correspondence; escaped because `partial` is a
+  -- Lean command keyword
+  | «partial»
+deriving DecidableEq, Repr
+
+/-- Does this direction declare a non-exact approximation (SEM-INV-009:
+approximation forms are identified explicitly, never silently exact)? -/
+def CorrDirection.approximate : CorrDirection -> Bool
+  | .overApprox => true
+  | .underApprox => true
+  | .«partial» => true
+  | .equivalent => false
+
 /-- A correspondence record: the relationship between a model and an
-external target, with its evidence and its validation status. -/
+external target, with its declared direction, evidence, and validation
+status. -/
 structure Correspondence where
   modelName : String
   targetName : String
+  direction : Option CorrDirection
   evidence : String
   validated : Bool
 deriving DecidableEq, Repr
@@ -87,6 +114,23 @@ deriving DecidableEq, Repr
 evidence. -/
 def Correspondence.ok (c : Correspondence) : Bool :=
   c.validated && !c.evidence.isEmpty && !c.modelName.isEmpty && !c.targetName.isEmpty
+
+/-- Gate for target-level claims (design.md 021 §8.7, SEM-INV-009): a
+correspondence validates a target-level claim only when its approximation
+direction is declared and the correspondence itself is validated with
+evidence. A correspondence without a direction cannot validate a
+target-level claim. -/
+def validatesTargetClaim (c : Correspondence) : Bool :=
+  match c.direction with
+  | none => false
+  | some _ => Correspondence.ok c
+
+/-- A correspondence without a declared direction cannot validate a
+target-level claim (SEM-INV-009). -/
+theorem target_claim_needs_direction (c : Correspondence)
+    (h : c.direction = none) : validatesTargetClaim c = false := by
+  unfold validatesTargetClaim
+  rw [h]
 
 /-! ## Verification levels and refinement (design.md L0-FOUNDATION-022) -/
 
@@ -146,9 +190,22 @@ example : ModelClaim.admissible { modelName := "m", claim := "safe", adequacy :=
 
 example : ModelClaim.admissible { modelName := "m", claim := "safe", adequacy := some { modelName := "m", properties := ["safety"], evidence := "evd-1", dischargedBy := "kernel" } } = true := rfl
 
-example : Correspondence.ok { modelName := "m", targetName := "t", evidence := "evd-2", validated := true } = true := rfl
+example : Correspondence.ok { modelName := "m", targetName := "t", direction := some .equivalent, evidence := "evd-2", validated := true } = true := rfl
 
-example : Correspondence.ok { modelName := "m", targetName := "t", evidence := "evd-2", validated := false } = false := rfl
+example : Correspondence.ok { modelName := "m", targetName := "t", direction := some .underApprox, evidence := "evd-2", validated := false } = false := rfl
+
+/-- A declared direction with validated evidence gates the target-level
+claim open. -/
+example : validatesTargetClaim { modelName := "m", targetName := "t", direction := some .equivalent, evidence := "evd-2", validated := true } = true := rfl
+
+/-- An undeclared direction cannot validate a target-level claim
+(SEM-INV-009). -/
+example : validatesTargetClaim { modelName := "m", targetName := "t", direction := none, evidence := "evd-2", validated := true } = false := rfl
+
+/-- Approximation is disclosed, never silently exact (SEM-INV-009). -/
+example : CorrDirection.approximate .overApprox = true := rfl
+
+example : CorrDirection.approximate .equivalent = false := rfl
 
 example : RefinementLink.ok { fromLevel := .source, toLevel := .ir, preserves := ["semantics"], evidence := "evd-3" } = true := rfl
 

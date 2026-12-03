@@ -1,29 +1,29 @@
 /- CEP:FILE: L0/Distributed.lean
 CEP:WHAT: The L0 distributed-systems model (L0-FOUNDATION-030): nodes with
-  roles and local vector clocks, directed channels with explicit ordering
-  policies, messages with counter-minted unique identities, send, deliver,
-  and crash event logs linked by message identity, vector-clock tick and
-  merge, FIFO and causal delivery checkers, consistency by candidate
-  verification (linearizability, sequential, causal, eventual), event-level
-  fault classification (crash, omission, Byzantine), R/W quorums, verdicts.
-CEP:WHY: design.md L0-FOUNDATION-030 requires that distributed claims are
+  roles and vector clocks, directed channels with ordering policies,
+  uniquely identified messages, send/deliver/crash event logs linked by
+  message identity, vector-clock tick/merge, FIFO and causal delivery
+  checkers, consistency by candidate verification (linearizability,
+  sequential, causal, eventual), fault classification (crash, omission,
+  Byzantine), quorums, and decision-log consensus safety checking.
+CEP:WHY: design.md L0-FOUNDATION-030 requires that distributed claims be
   verified against explicit communication, ordering, failure, and
-  consistency semantics: no ordering or delivery guarantee is inferred from
-  connectivity, and no local success is treated as proof of global success.
+  consistency semantics: no guarantee is inferred from connectivity and no
+  local success is treated as proof of global success.
 CEP:CLASS: CC
 CEP:STATUS: complete
-CEP:FAILURE: Total functions; communication steps return either an updated
-  system plus event or an explicit fault string; all checkers are
-  Bool-valued over finite data; no panics.
-CEP:ASSUMES: Lean 4 core only; the model is a total function over explicit
-  system, log, and history records; network and failure assumptions remain
-  visible and conditional (030-I10); no global physical clock (030-I3).
+CEP:FAILURE: Total functions; communication steps return an updated system
+  plus event or an explicit fault string; no panics.
+CEP:ASSUMES: Lean 4 core only; the model is total over explicit records;
+  network and failure assumptions remain visible and conditional (030-I10);
+  no global physical clock (030-I3); decision logs are verified, not produced.
 CEP:COST: distSend and distDeliver are O(log); fifoCheck is O(log^2);
   causalDeliveryCheck is O(log^3); linCheck and seqCheck are O(n^3) worst
   case plus O(n^2) replay; eventualCheck is O(messages * nodes * log);
-  quorum checks are O(quorum^2).
-CEP:EVIDENCE: design.md L0-FOUNDATION-030 Sections 2-8, 10, and 20 and
-  invariants 030-I1..030-I12; module theorems and examples.
+  quorum checks are O(quorum^2); consensus-log checkers are O(n^2).
+CEP:EVIDENCE: design.md L0-FOUNDATION-030 Sections 2-8, 10 (consensus
+  agreement 10.2, validity 10.3, integrity 10.4), and 20; invariants
+  030-I1..030-I12; module theorems and examples.
 -/
 
 import L0.Basic
@@ -160,7 +160,7 @@ the converse fails. -/
 theorem vcCausalBefore_deterministic (a b : List Nat) :
     (vcCausalBefore a b = true) = (vcLe a b = true ∧ vcLe b a = false) := by
   simp only [vcCausalBefore]
-  cases h1 : vcLe a b <;> cases h2 : vcLe b a <;> simp [h1, h2]
+  cases h1 : vcLe a b <;> cases h2 : vcLe b a <;> simp
 
 /-! ## The global system and communication transitions (Sections 2, 3, 6) -/
 
@@ -532,16 +532,31 @@ example : linCheck demoOps [0, 1, 2] = true ∧ linCheck demoOps [1, 0, 2] = fal
 /-! ## Verdict records (Section 20, 030-I7) -/
 
 /-- Verdict records for distributed claims (Section 20); safety and
-liveness evidence are reported independently (030-I7). -/
+liveness evidence are reported independently (030-I7). The consensus and
+recovery statuses are produced only when a check over declared evidence
+justifies them. -/
 inductive DistVerdict where
   | provenLinearizable
   | provenSequentiallyConsistent
   | provenCausallyConsistent
   | provenEventualConvergence
+  | provenAgreement
+  | provenConsensusSafety
+  | provenConsensusLiveness
+  | provenSerializable
+  | provenCrashSafe
+  | provenPartitionBehavior
+  | provenMessageIntegrity
   | consistencyViolation
+  | consensusViolation
+  | recoveryViolation
   | counterexampleFound
   | boundedVerified
+  | conditionalProof
+  | resourceExhausted
   | unknown
+  | unsupported
+  | invalidModel
 deriving DecidableEq, Repr
 
 /-- Map a consistency check on a finite history to its verdict: pass
@@ -557,5 +572,82 @@ def consistencyVerdict (m : ConsistencyModel) (check : Bool) : DistVerdict :=
     | .causal => .provenCausallyConsistent
     | .eventual => .provenEventualConvergence
   else .consistencyViolation
+
+/-! ## Decision-log consensus safety checking (Sections 10.2-10.4, 20) -/
+
+/-- One recorded node decision: the deciding node, the consensus round, and
+the decided value. -/
+structure DistDecision where
+  node : Nat
+  round : Nat
+  value : Nat
+deriving DecidableEq, Repr
+
+/-- Agreement over a decision log (Section 10.2): no two nodes decide
+different values in the same round. -/
+def consensusAgreementOk (ds : List DistDecision) : Bool :=
+  ds.all (fun a => ds.all (fun b =>
+    a.node == b.node || a.round != b.round || a.value == b.value))
+
+/-- Validity over a decision log (Section 10.3): every decided value was
+proposed by someone, under the simple validity rule `Decided(v) ⇒
+Proposed(v)`. -/
+def consensusValidityOk (proposed : List Nat) (ds : List DistDecision) : Bool :=
+  ds.all (fun d => proposed.contains d.value)
+
+/-- Integrity over a decision log (Section 10.4): a node decides at most
+once per round — every (node, round) pair occurs in exactly one record. -/
+def consensusIntegrityOk (ds : List DistDecision) : Bool :=
+  ds.all (fun d =>
+    decide ((ds.filter (fun e => e.node == d.node && e.round == d.round)).length == 1))
+
+/-- The consensus-safety checker over a decision log (Sections 10.2-10.4):
+agreement, validity, and integrity, checked independently over the declared
+records and the declared proposal set. No consensus protocol is implemented
+here — this verifies logs only. -/
+def consensusLogSafe (proposed : List Nat) (ds : List DistDecision) : Bool :=
+  consensusAgreementOk ds && consensusValidityOk proposed ds
+    && consensusIntegrityOk ds
+
+/-- Agreement verdict over a decision log (Section 20): a passing log is
+agreement evidence; a failing one is a consensus violation. -/
+def consensusAgreementVerdict (ds : List DistDecision) : DistVerdict :=
+  if consensusAgreementOk ds then .provenAgreement else .consensusViolation
+
+/-- Consensus-safety verdict over a decision log (Section 20): agreement,
+integrity, and validity together establish consensus safety for the logged
+rounds; any failure is a consensus violation. Liveness is reported
+separately and is never inferred from a safety result (030-I7). -/
+def consensusSafetyVerdict (proposed : List Nat) (ds : List DistDecision) :
+    DistVerdict :=
+  if consensusLogSafe proposed ds then .provenConsensusSafety
+  else .consensusViolation
+
+/-- The agreement checker detects the violation: two nodes deciding
+different values in round 1 is a consensus violation, while the agreeing
+log lifts to agreement evidence. -/
+example :
+    consensusAgreementVerdict [{ node := 0, round := 1, value := 5 },
+                                { node := 1, round := 1, value := 7 }]
+      = .consensusViolation
+      ∧ consensusAgreementVerdict [{ node := 0, round := 1, value := 5 },
+                                    { node := 1, round := 1, value := 5 }]
+        = .provenAgreement := ⟨rfl, rfl⟩
+
+/-- The full safety checker: the clean log (agreement, values that were
+proposed, one decision per node per round) is consensus-safety evidence;
+a value nobody proposed breaks validity; a node deciding twice in one round
+breaks integrity. -/
+example :
+    consensusSafetyVerdict [5, 7]
+        [{ node := 0, round := 1, value := 5 }, { node := 1, round := 1, value := 5 },
+         { node := 2, round := 2, value := 7 }]
+      = .provenConsensusSafety
+      ∧ consensusSafetyVerdict [5]
+          [{ node := 0, round := 1, value := 9 }]
+        = .consensusViolation
+      ∧ consensusSafetyVerdict [5]
+          [{ node := 0, round := 1, value := 5 }, { node := 0, round := 1, value := 5 }]
+        = .consensusViolation := ⟨rfl, rfl, rfl⟩
 
 end L0

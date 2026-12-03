@@ -9,7 +9,7 @@ CEP:STATUS: complete
 CEP:FAILURE: All failures surface as Diagnostic values or Bool results; functions are total; no panics.
 CEP:ASSUMES: The environment is a well-formed declaration list; names are unique.
 CEP:COST: axDep is O(V + E) with a visited set over the declaration graph.
-CEP:EVIDENCE: design.md 6.1-6.4; module examples.
+CEP:EVIDENCE: design.md 6.1-6.4, 7.2; module examples.
 -/
 
 import L0.Basic
@@ -134,6 +134,17 @@ def Axiom.unusedAxioms (e : Env) : List String :=
         d.name != a.name &&
           d.deps.any (fun dep => dep.kind == .logical && dep.id == a.name))
     if used then none else some a.name)
+
+/-- L0-W003 emission (design.md 7.2 "Unused axiom"): one diagnostic per axiom
+declaration that no other declaration references via a logical dependency edge,
+in environment order. `subject` is the declaration name; the detail is the
+registry description of L0-W003 ("Unused axiom"), taken from
+`DiagCode.description` so the wording stays in sync with the design.md 7.2
+catalog. Mirrors `Axiom.unusedAxioms`, which returns the same names as bare
+strings. -/
+def Axiom.unusedAxiomDiags (e : Env) : List Diagnostic :=
+  (Axiom.unusedAxioms e).map (fun n =>
+    { code := .W003, subject := n, detail := DiagCode.description .W003 })
 
 /-- L0-W002 support (design.md 7.2 "Undocumented assumption"): list the names of
 declarations of kind `DeclKind.assumptionD` that have empty justification
@@ -320,6 +331,15 @@ example : Axiom.certifiedDepsOk fxEnvExp "TX" = false := by decide
 
 -- Unused-axiom audit: A is referenced logically by T1, B by nobody:
 example : Axiom.unusedAxioms fxEnvAudit = ["B"] := by decide
+
+-- Unused-axiom diagnostics (design.md 7.2 L0-W003): the unreferenced axiom B
+-- yields one diagnostic with the registry description as detail:
+example : Axiom.unusedAxiomDiags fxEnvAudit =
+    [{ code := .W003, subject := "B", detail := DiagCode.description .W003 }] := by
+  decide
+
+-- A fully used axiom set yields no L0-W003:
+example : Axiom.unusedAxiomDiags fxEnvChain = [] := by decide
 
 -- Undocumented-assumption audit: H has no metadata, K is fully documented:
 example : Axiom.undocumentedAssumptions fxEnvAssump = ["H"] := by decide

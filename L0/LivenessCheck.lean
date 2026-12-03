@@ -358,7 +358,7 @@ theorem rankRemainingSteps_countdown (n : Nat) :
             :: (livCountdownTrace n).steps := rfl
       rw [h1]
       simp only [rankRemainingSteps]
-      rw [if_pos (show livCountdownWork ⟨0, n⟩ < livCountdownWork ⟨0, n + 1⟩ by
+      rw [ite_eq_left (show livCountdownWork ⟨0, n⟩ < livCountdownWork ⟨0, n + 1⟩ by
         show n + 1 < n + 1 + 1
         omega)]
       rw [ih]
@@ -414,7 +414,9 @@ theorem checkLivCounterexample_deterministic
         ∧ checkLivCounterexample step goal eligible ce = true)
       ∨ (checkLivCounterexample step goal eligible ce = false
         ∧ checkLivCounterexample step goal eligible ce = false) := by
-  cases h : checkLivCounterexample step goal eligible ce <;> simp [h]
+  cases h : checkLivCounterexample step goal eligible ce with
+  | true => exact Or.inl ⟨rfl, rfl⟩
+  | false => exact Or.inr ⟨rfl, rfl⟩
 
 /-- Livelock-witness checking accepts a genuine witness and rejects an
 invalid one (spec §15.3, §16.3, invariant 028-I7): the ping-pong cycle is

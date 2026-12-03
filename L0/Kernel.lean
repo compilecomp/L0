@@ -1,7 +1,8 @@
 /- CEP:FILE: L0/Kernel.lean
 CEP:WHAT: The L0 certificate-checking kernel: the deterministic eleven-step checking
   procedure of design.md 8.2 over certificates, environments, and logical systems,
-  returning a validity verdict plus a deterministic diagnostic report.
+  returning a validity verdict plus a deterministic diagnostic report; certified
+  builds audit the transitive axiom closure of every dependency (design.md 6.4).
 CEP:WHY: design.md 8 makes the kernel the trusted foundation whose job is not to
   discover proofs but to check them; no source-level declaration can override its
   decisions, and it must not return valid when a required dependency is unresolved.
@@ -12,9 +13,12 @@ CEP:FAILURE: All failures surface as the invalid verdict or Diagnostic values; t
 CEP:ASSUMES: The environment declaration names are unique; certificates are parsed
   core representations with untrusted contents.
 CEP:COST: checkSteps is O(S * (R + P + V + T)) over steps, rules, premises, and typing;
-  dependency checks are O(D * E); diagnostics assembly is linear in findings.
-CEP:EVIDENCE: design.md 5.3, 7.2, 8.1-8.5, 12; Kernel.Check_sound in L0.Soundness;
-  module examples; L0.Tests suites.
+  dependency checks are O(D * E); the certified profile adds one O(V + E) AxDep
+  traversal (design.md 6.4) per dependency in depsOk and in the L0-W007 report;
+  diagnostics assembly is linear in findings.
+CEP:EVIDENCE: design.md 5.3, 7.2, 8.1-8.5, 12; Soundness.check_deterministic in
+  L0.Soundness (kernel decision determinism, design.md 8.5); Rules.apply_sound in
+  L0.Rules (rule-level soundness, design.md 8.4); module examples; L0.Tests suites.
 CEP:SECURITY: Trusted computing base (design.md 8.3): the kernel implementation itself.
 -/
 
@@ -192,12 +196,14 @@ def Kernel.checkSteps (K : Kernel) (π : Cert) (done : Kernel.Done) (ctxAcc : Ct
 
 /-- Structural and typing validation of the whole certificate: structure
 (step 1), declaration identifiers (steps 2-3), referenced types (step 4),
-logical-system compatibility (step 5), the explicit proof context (step 6), the
+logical-system compatibility (step 5: the certificate's logic must be registered
+in `K.logics`; with an empty step list this is the only registry check, since
+`checkStep` consults the registry per step), the explicit proof context (step 6), the
 step sequence (step 7), and the final conclusion (step 9). -/
 def Kernel.certValid (K : Kernel) (π : Cert) : Bool :=
   Cert.validateStructure π = [] &&
   (π.deps.all fun d => (K.env.lookup d).isSome) &&
-  (π.logic == π.logic) &&
+  K.logics.contains π.logic &&
   (TypeCheck.typeOfProp K.env π.ctx π.logic π.target).isSome &&
   (π.conclusion == π.target) &&
   Kernel.checkSteps K π [] π.ctx π.assums π.steps
@@ -212,7 +218,10 @@ def Kernel.holesOk (K : Kernel) (π : Cert) : Bool :=
 /-- Dependency-closure validation (design.md 8.2 step 10): every dependency must
 resolve; its status must not be invalid or blocked; strict and certified profiles
 require certified dependencies; certified builds additionally reject experimental
-axioms indirectly (design.md 6.2, 7.2 L0-W007). -/
+axioms (design.md 6.2, 7.2 L0-W007) directly, via `Axiom.certifiedOk` on every
+axiom dependency, and indirectly (design.md 6.4, 7.5 "including indirect
+dependencies"), via `Axiom.certifiedDepsOk` on the AxDep closure of every
+dependency. -/
 def Kernel.depsOk (K : Kernel) (π : Cert) : Bool :=
   π.deps.all fun d =>
     match K.env.lookup d with
@@ -225,7 +234,8 @@ def Kernel.depsOk (K : Kernel) (π : Cert) : Bool :=
        | .certified =>
          decl.status = ProofStatus.certified &&
            (decl.kind != DeclKind.axiomD ||
-             (decl.axMeta.map Axiom.certifiedOk).getD false))
+             (decl.axMeta.map Axiom.certifiedOk).getD false) &&
+           Axiom.certifiedDepsOk K.env d)
 
 /-- The kernel decision (design.md 8.1): Check(K, Gamma, Delta, pi, P) is valid
 exactly when the ambient contexts match the certificate's explicit contexts, the
@@ -268,8 +278,14 @@ def Kernel.stepDiags (K : Kernel) (π : Cert) (ctxAcc : Ctx) (stack : LCtx) (ste
 
 /-- The full diagnostic report for one certificate, emitted in the order of the
 design.md 8.2 procedure: structure, declarations, types, logical systems, steps,
-holes, dependencies. -/
-def Kernel.checkDiagnostics (K : Kernel) (Γ : Ctx) (Δ : LCtx) (π : Cert) (P : Term) :
+holes, dependencies. The L0-W007 dependency report consults the transitive
+AxDep closure (`Axiom.hasExperimentalDep`, design.md 6.4), so an experimental
+axiom reached through intermediate declarations is flagged as well; per the
+design.md 7.2 catalog the registry reports W007 as a warning outside certified
+builds, and the certified profile additionally rejects the dependency
+(`Kernel.depsOk`). The context arguments mirror `Kernel.Check` and are not read:
+the report is a function of the kernel configuration and the certificate. -/
+def Kernel.checkDiagnostics (K : Kernel) (_Γ : Ctx) (_Δ : LCtx) (π : Cert) (P : Term) :
     List Diagnostic :=
   let structural := Cert.validateStructure π
   let undeclared : List Diagnostic :=
@@ -285,8 +301,9 @@ def Kernel.checkDiagnostics (K : Kernel) (Γ : Ctx) (Δ : LCtx) (π : Cert) (P :
     | some decl =>
       (if decl.status = ProofStatus.incomplete then
         [{ code := .W006, subject := π.id, detail := "incomplete dependency " ++ d }] else []) ++
-      (if decl.kind = DeclKind.axiomD &&
-          (!((decl.axMeta.map Axiom.certifiedOk).getD false)) && K.profile = .certified then
+      (if (decl.kind = DeclKind.axiomD &&
+            !((decl.axMeta.map Axiom.certifiedOk).getD false)) ||
+          Axiom.hasExperimentalDep K.env d then
         [{ code := .W007, subject := π.id, detail := "experimental axiom dependency " ++ d }]
       else [])
   let targetDiags : List Diagnostic := if (!(P == π.target)) then
@@ -361,5 +378,92 @@ def Kernel.exUndeclaredDep : Bool :=
       Kernel.identityCert.target = Verdict.invalid)
 -- compiled evaluation of the undeclared-dependency rejection (design.md 8.1)
 example : Kernel.exUndeclaredDep = true := by native_decide
+
+/-! ## Registry and transitive-dependency examples (design.md 8.2 step 5, 6.4, 7.5) -/
+
+-- A step-free certificate whose logic is not registered is rejected by the
+-- certificate-level compatibility check (design.md 8.2 step 5): with no steps,
+-- the per-step registry check of `checkStep` never fires, so `certValid`
+-- consults `K.logics` directly.
+example : Kernel.certValid
+    { env := [], logics := [.constructive], profile := .research }
+    { Kernel.identityCert with logic := .classical, steps := [] } = false := by
+  native_decide
+
+-- The same certificate is an invalid kernel decision (design.md 8.1):
+example : Kernel.Check
+    { env := [], logics := [.constructive], profile := .research }
+    { Kernel.identityCert with logic := .classical, steps := [] }.ctx
+    { Kernel.identityCert with logic := .classical, steps := [] }.assums
+    { Kernel.identityCert with logic := .classical, steps := [] }
+    { Kernel.identityCert with logic := .classical, steps := [] }.target =
+  Verdict.invalid := by native_decide
+
+/-- Fixture metadata: experimental axiom documentation. -/
+private def exMetaExperimental : AxiomMeta :=
+  { category := .experimental, scope := .isolated, author := "r",
+    description := "d", justification := "j", consistency := "u" }
+
+/-- Fixture metadata: foundational axiom documentation. -/
+private def exMetaFoundational : AxiomMeta :=
+  { category := .foundational, scope := .global, author := "p",
+    description := "d", justification := "j", consistency := "u" }
+
+/-- Fixture: experimental axiom `X` (design.md 6.2). -/
+private def exAxiomX : Decl :=
+  { name := "X", kind := .axiomD, ty := none, logic := none, deps := [],
+    axMeta := some exMetaExperimental, cert := none, status := .certified }
+
+/-- Fixture: foundational axiom `A` whose logical dependencies reach the
+experimental axiom `X`, so the AxDep closure of anything depending on `A`
+contains an experimental axiom (design.md 6.4). -/
+private def exAxiomAOnX : Decl :=
+  { name := "A", kind := .axiomD, ty := none, logic := none,
+    deps := [{ id := "X", kind := .logical }],
+    axMeta := some exMetaFoundational, cert := none, status := .certified }
+
+/-- Fixture environment: the experimental axiom `X` and the foundational axiom
+`A` depending on it. -/
+private def exEnvIndirectExp : Env := [exAxiomX, exAxiomAOnX]
+
+/-- Fixture certificate: minimal premise certificate depending on `A`. -/
+private def exDepCert : Cert :=
+  { id := "TexA", target := Term.var "P", logic := LogicId.constructive,
+    ctx := [("P", Ty.srt (Srt.prop .constructive))], assums := [],
+    deps := ["A"], steps := [], conclusion := Term.var "P", holes := [] }
+
+-- Certified profile (design.md 6.2, 6.4, 7.5): the direct dependency `A` is a
+-- foundational axiom, but its AxDep closure reaches the experimental axiom `X`,
+-- so the transitive certified-dependency check rejects the certificate.
+example : Kernel.depsOk
+    { env := exEnvIndirectExp, logics := [.constructive], profile := .certified }
+    exDepCert = false := by native_decide
+
+-- End to end, the certified kernel rejects the certificate (design.md 8.1):
+example : Kernel.Check
+    { env := exEnvIndirectExp, logics := [.constructive], profile := .certified }
+    exDepCert.ctx exDepCert.assums exDepCert exDepCert.target = Verdict.invalid := by
+  native_decide
+
+-- The report carries the transitive L0-W007 for the direct dependency `A`:
+example : (Kernel.checkDiagnostics
+    { env := exEnvIndirectExp, logics := [.constructive], profile := .certified }
+    exDepCert.ctx exDepCert.assums exDepCert exDepCert.target).any
+    (fun d => d.code == DiagCode.W007 &&
+      d.detail == "experimental axiom dependency A") = true := by native_decide
+
+-- Research profile (design.md 7.5): the same dependency closure is admitted,
+-- but the transitive experimental dependency still surfaces as the L0-W007
+-- warning (the registry reports W007 as a warning outside certified builds).
+example : Kernel.depsOk
+    { env := exEnvIndirectExp, logics := [.constructive], profile := .research }
+    exDepCert = true := by native_decide
+
+example : (Kernel.checkDiagnostics
+    { env := exEnvIndirectExp, logics := [.constructive], profile := .research }
+    exDepCert.ctx exDepCert.assums exDepCert exDepCert.target).filter
+    (fun d => d.code == DiagCode.W007) =
+    [{ code := .W007, subject := "TexA",
+       detail := "experimental axiom dependency A" }] := by native_decide
 
 end L0

@@ -3,13 +3,16 @@ CEP:WHAT: The L0 security semantics (L0-FOUNDATION-032): the
   security label lattice over levels and compartments; protected
   assets, security domains, threat models, principals, authority;
   labeled data with explicit flow edges; no-read-up/no-write-down
-  flow checking; principled declassification; noninterference over
+  flow checking; statement-level flow checking with the program-counter
+  join for implicit flows; principled declassification; noninterference over
   a deterministic two-run experiment; taint with integrity dual;
   side-channel classification; security verdicts.
 CEP:WHY: design.md L0-FOUNDATION-032 requires claims to be formal
   properties over a declared threat and observation model: no
   read-up, no write-down, declassification only with reason and
-  authority, low-equal runs and equal low observations.
+  authority, low-equal runs and equal low observations, and flow
+  analysis that accounts for data and control dependencies
+  (PO-032-008), so a secret guard taints assignments in both branches.
 CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; explicit verdicts; unknown is never
@@ -17,12 +20,14 @@ CEP:FAILURE: Total functions; explicit verdicts; unknown is never
 CEP:ASSUMES: Lean 4 core only; compartments are membership bit
   vectors; two-run experiment deterministic, termination-insensitive.
 CEP:COST: join/meet O(compartments); flowCheck O(edges);
-  niSearch O(fuel); taint combine O(transformations).
+  pcFlowCheck O(statements); niSearch O(fuel); taint combine
+  O(transformations).
 CEP:EVIDENCE: design.md L0-FOUNDATION-032 secs. 2-10, 18.4, 21
-  (PO-032-001..018), 24 inv. 1-19; theorems SecLabel.join_comm/
-  join_idem, flowCheck_deterministic/rejectsReadUp,
-  flow_noUnauthorizedFlow, declassifyGate_requiresAuthority,
-  NI_noninterference, niCheck_deterministic.
+  (PO-032-001..018, implicit-flow coverage PO-032-008), 24 inv. 1-19;
+  theorems SecLabel.join_comm/join_idem, flowCheck_deterministic/
+  rejectsReadUp, flow_noUnauthorizedFlow, pcFlowCheck_deterministic,
+  declassifyGate_requiresAuthority, NI_noninterference,
+  niCheck_deterministic.
 -/
 
 import L0.Basic
@@ -487,6 +492,85 @@ declassification through the gate, checks ok. -/
 theorem flow_noUnauthorizedFlow :
     flowCheck compliantFragment = .ok := rfl
 
+/-! ## Statement-level flow checking and implicit flows (spec 7.2-7.3, PO-032-008) -/
+
+/-- A statement of the minimal statement-level flow language: skip, an
+assignment of one variable to another, or a conditional over a Boolean
+condition variable with two branch statements. -/
+inductive SecStmt where
+  | skipS
+  | assign (var : String) (expr : String)
+  | ifS (cond : String) (thenS elseS : SecStmt)
+deriving DecidableEq, Repr
+
+/-- The variable-label environment of a statement-level check: the declared
+security label of each named variable over the module's lattice. -/
+abbrev SecVarEnv := List (String × SecLabel)
+
+/-- Variable-label lookup: `none` when the variable is untracked. Untracked
+variables are rejected rather than silently assumed (module failure policy). -/
+def secVarLabel (env : SecVarEnv) (v : String) : Option SecLabel :=
+  (env.find? (fun p => p.1 == v)).map (fun p => p.2)
+
+/-- Statement-level flow checking with the program-counter join (spec
+7.2-7.3, PO-032-008): the checker walks the statement under the lattice's
+join, joining every branch condition's label into the program counter for
+BOTH branches, and an assignment `x := e` is accepted exactly when the join
+of the current program counter and `e`'s label flows to `x`'s label — the
+classic implicit-flow rule: `if secret then pub := ...` propagates the
+secret's label to `pub`'s required label, so the assignment is rejected when
+`pub`'s clearance is below that join. Untracked variables are rejected. -/
+def pcFlowCheck (env : SecVarEnv) (pc : SecLabel) : SecStmt → Bool
+  | .skipS => true
+  | .assign var expr =>
+      match secVarLabel env expr, secVarLabel env var with
+      | some le, some lv => (pc.join le).leq lv
+      | _, _ => false
+  | .ifS cond st se =>
+      match secVarLabel env cond with
+      | none => false
+      | some lc => pcFlowCheck env (pc.join lc) st && pcFlowCheck env (pc.join lc) se
+
+/-- The statement-level checker is deterministic: identical environments,
+program counters, and statements yield identical verdicts (a total function
+of its inputs). -/
+theorem pcFlowCheck_deterministic (env₁ env₂ : SecVarEnv) (pc₁ pc₂ : SecLabel)
+    (s₁ s₂ : SecStmt) (he : env₁ = env₂) (hpc : pc₁ = pc₂) (hs : s₁ = s₂) :
+    pcFlowCheck env₁ pc₁ s₁ = pcFlowCheck env₂ pc₂ s₂ := by
+  rw [he, hpc, hs]
+
+/-- The classic implicit flow is rejected (spec 7.2-7.3, PO-032-008): the
+secret branch condition's label is joined into the program counter, so
+assigning into a public variable under `if s then ...` requires `pub` to
+carry at least `s`'s label — even when the assigned expression is public. -/
+example : pcFlowCheck
+    [("s", secSecret), ("d", secPublic), ("pub", secPublic)]
+    secPublic
+    (SecStmt.ifS "s" (SecStmt.assign "pub" "d") SecStmt.skipS) = false := rfl
+
+/-- The same statement with a public condition passes: the program counter
+stays public and the assignment's required label flows to `pub`'s label. -/
+example : pcFlowCheck
+    [("s", secPublic), ("d", secPublic), ("pub", secPublic)]
+    secPublic
+    (SecStmt.ifS "s" (SecStmt.assign "pub" "d") SecStmt.skipS) = true := rfl
+
+/-- Untracked variables are rejected, never silently assumed public (module
+failure policy): an assignment mentioning an untracked variable fails. -/
+example : pcFlowCheck [("pub", secPublic)] secPublic
+    (SecStmt.assign "pub" "u") = false := rfl
+
+/-- Nested branch conditions join: under a secret outer condition and a
+restricted inner condition, the program counter reaches the join of both
+labels, so an assignment into a confidential sink under the inner branch is
+rejected. -/
+example : pcFlowCheck
+    [("s", secSecret), ("t", { level := .restricted, comps := [] }),
+      ("d", secPublic), ("x", { level := .confidential, comps := [] })]
+    secPublic
+    (SecStmt.ifS "s" (SecStmt.ifS "t" (SecStmt.assign "x" "d") SecStmt.skipS)
+      SecStmt.skipS) = false := rfl
+
 /-! ## Noninterference over the two-run experiment (spec 8) -/
 
 /-- Observations of the two-run experiment: expressions over the high
@@ -620,12 +704,23 @@ def SecSideChannel.acceptable (sc : SecSideChannel) : Bool :=
 inductive SecVerdict where
   | provenFlowCompliant
   | provenNoninterfering
+  | provenConfidential
+  | provenIntegrity
+  | provenAuthorized
+  | provenIsolated
+  | provenPolicyCompliant
+  | provenSecureUnderThreatModel
   | confirmedViolation (why : String)
   | conditionalProof (condition : String)
   | boundedResult (bound : String)
+  | potentialSecurityViolation
+  | empiricalSecurityEvidence
   | unknown
   | unsupported
   | invalidThreatModel (why : String)
+  | invalidSecurityPolicy
+  | resourceExhausted
+  | dependencyInvalid
 deriving DecidableEq, Repr
 
 /-- Lift a noninterference verdict into the top-level verdict language;
@@ -635,5 +730,68 @@ def secVerdictOfNI : NIVerdict → SecVerdict
   | .noninterfering => .provenNoninterfering
   | .interfering _ _ _ => .confirmedViolation "low-observations-diverge"
   | .boundedInconclusive => .boundedResult "witness-search-bound-exhausted"
+
+/-- Lift the domain-isolation check into the verdict language (spec 18.4,
+3.3): a checked isolation property is evidence for ProvenIsolated; a failed
+check is a confirmed violation within the declared domain model. -/
+def secVerdictOfIsolation (d1 d2 : SecDomain) : SecVerdict :=
+  if d1.isolatedFrom d2 then .provenIsolated
+  else .confirmedViolation "domain-isolation-violation"
+
+/-- A threat model alone certifies nothing (spec 24, invariant 1): a valid
+threat model leaves the security status unknown rather than silently
+secure; an invalid one is reported as such. -/
+def secVerdictOfThreatModel (t : SecThreatModel) : SecVerdict :=
+  if t.valid then .unknown
+  else .invalidThreatModel "undeclared-capabilities-or-goals"
+
+/-- The sample protected asset used by the isolation verdict examples: a
+secret-classified file. -/
+def secSampleAsset : SecAsset :=
+  { ident := "a", kind := "file", owner := "o",
+    classification := secSecret, integrity := .trusted }
+
+/-- The sample auditing domain: one authenticated principal with public
+clearance. -/
+def secSampleAuditor : SecDomain :=
+  { ident := "d1", assets := [],
+    principals := [{ ident := "p", authenticated := true, clearance := secPublic,
+                     integrityAuthority := .untrusted, canDeclassify := false }],
+    policy := "deny", boundary := [] }
+
+/-- The sample holding domain: the protected asset is unexported. -/
+def secSampleHolder : SecDomain :=
+  { ident := "d2", assets := [secSampleAsset],
+    principals := [], policy := "deny", boundary := [] }
+
+/-- The elevated auditor: a principal cleared for the protected asset
+itself. -/
+def secSampleElevated : SecDomain :=
+  { secSampleAuditor with
+    principals := [{ ident := "p", authenticated := true, clearance := secSecret,
+                     integrityAuthority := .untrusted, canDeclassify := false }] }
+
+/-- Isolation evidence lifts to ProvenIsolated (spec 18.4): a domain whose
+principals cannot read any unexported asset of another domain checks
+isolated, while a cleared principal reading an unexported asset defeats
+isolation and is reported as a confirmed violation. -/
+example :
+    secVerdictOfIsolation secSampleAuditor secSampleHolder = .provenIsolated
+      ∧ secVerdictOfIsolation secSampleElevated secSampleHolder
+        = .confirmedViolation "domain-isolation-violation" := ⟨rfl, rfl⟩
+
+/-- An invalid threat model is reported, never silently accepted (spec 24,
+invariant 1); a valid one certifies nothing by itself. -/
+example :
+    secVerdictOfThreatModel
+      { adversary := .externalAdversary, capabilities := [], knowledge := [],
+        control := [], resources := [], goals := [], limits := [],
+        interference := .independent }
+      = .invalidThreatModel "undeclared-capabilities-or-goals"
+      ∧ secVerdictOfThreatModel
+          { adversary := .externalAdversary, capabilities := ["read-network"],
+            knowledge := [], control := [], resources := [], goals := ["exfiltrate"],
+            limits := [], interference := .independent }
+        = .unknown := ⟨rfl, rfl⟩
 
 end L0

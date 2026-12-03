@@ -15,6 +15,7 @@ def Axiom.axDep (e : Env) (root : String) : List String
 def Axiom.hasExperimentalDep (e : Env) (root : String) : Bool
 def Axiom.certifiedDepsOk (e : Env) (root : String) : Bool
 def Axiom.unusedAxioms (e : Env) : List String
+def Axiom.unusedAxiomDiags (e : Env) : List Diagnostic
 def Axiom.undocumentedAssumptions (e : Env) : List String
 def Axiom.auditReport (e : Env) (root : String) : String
 ```
@@ -26,6 +27,7 @@ Domain and range:
 * `axDep`: domain is `(e : Env, root : String)`; range is a list of names `n` such that `e.lookup n = some d` with `d.kind = .axiomD`. `root` contributes itself when it is an axiom. When `e.lookup root = none`, the result is `[]`.
 * `hasExperimentalDep`, `certifiedDepsOk`: boolean reductions of `axDep e root` combined with the `axMeta` of each collected axiom. An axiom whose `axMeta` is `none` counts as non-experimental for `hasExperimentalDep` and as failing certification for `certifiedDepsOk`.
 * `unusedAxioms`: names `a` of declarations with `kind = .axiomD` for which no declaration `d` with `d.name != a` has a dependency edge `dep` with `dep.kind = .logical` and `dep.id = a`. Environment order.
+* `unusedAxiomDiags`: one `Diagnostic` with `code = .W003`, `subject =` the axiom name, and `detail = DiagCode.description .W003` ("Unused axiom") per `unusedAxioms` element, in environment order. Consumed by `L0.Env.validate` (design.md 7.2).
 * `undocumentedAssumptions`: names of declarations with `kind = .assumptionD` whose `axMeta` is `none` or whose `axMeta.justification` is empty. Environment order.
 * `auditReport`: a string of the form `"axdep " ++ root ++ " count=" ++ n` followed by one line `"root depends on axiom " ++ name ++ " (" ++ category ++ ")"` per `axDep` element, in discovery order; lines are joined with `"\n"` and there is no trailing newline. The category is rendered by a private map to `foundational`, `structural`, `local`, `experimental`, or `unknown` when `axMeta` is missing.
 

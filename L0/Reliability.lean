@@ -1,14 +1,16 @@
 /- CEP:FILE: L0/Reliability.lean
 CEP:WHAT: The L0 reliability model (L0-FOUNDATION-034): the fault taxonomy
-  with duration and detection data, failure classes, fault injection over
-  a component-state model, watchdog and heartbeat detection, checkpoint
-  records and recovery actions, recovery execution, redundancy and
-  failover, resilience accounting with exact MTBF/MTTR pairs, the
-  degradation-mode lattice, and the resilience claim checker.
+  with origin, declared trigger, evaluable trigger predicate, duration kind
+  and effects data, failure classes, fault injection over a component-state
+  model, fault-model completeness, watchdog/heartbeat detection, checkpoint
+  and recovery records, recovery execution, redundancy and failover,
+  resilience accounting with exact MTBF/MTTR pairs, the degradation-mode
+  lattice, and the resilience claim checker.
 CEP:WHY: design.md L0-FOUNDATION-034 requires that reliability be relative
-  to a declared fault model: faults, failures, detection, recovery, and
-  evidence are explicit data, and no verdict is issued without recorded
-  support.
+  to a declared fault model: faults with triggers and effects are explicit
+  data (Section 5), activation is a checked transition (a listed fault is
+  never an exercised one), independence needs justification (4.6), and
+  verdicts require recorded support.
 CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; injection, recovery, failover, and claim
@@ -17,9 +19,12 @@ CEP:ASSUMES: Lean 4 core only; the model is deterministic and exact
   (integer counters, ratios carried as pairs); probabilistic and
   statistical reliability models are out of scope for this module.
 CEP:COST: relInjectFault, relExecuteRecovery, and relFailover are
-  O(replicas); relBeats is O(beats); relCheckClaim is O(1).
-CEP:EVIDENCE: design.md L0-FOUNDATION-034 Sections 4, 5, 6, 7, 8, 9, 10,
-  11, 13, 16, 20, 22, 23, 26, 30; module theorems and examples.
+  O(replicas); relBeats is O(beats); relCheckClaim and the fault-model
+  completeness check are O(faults).
+CEP:EVIDENCE: design.md L0-FOUNDATION-034 Sections 4 (taxonomy, 4.6
+  duration/persistence with correlated independence), 5 (fault occurrence:
+  trigger, effects; activation semantics), 6-11, 13, 16, 20, 22, 23, 26,
+  30; module theorems and examples.
 -/
 
 import L0.Basic
@@ -41,11 +46,17 @@ deriving DecidableEq, Repr
 
 /-- The temporal character of a fault (Section 4.6): transient carries a
 duration, intermittent carries a recurrence count, permanent persists
-until repair; duration is recorded data, not an assumption. -/
+until repair, latent exists but has not yet been detected or activated,
+progressive worsens over time, and correlated occurs in conjunction with
+other faults through a shared cause; duration is recorded data, not an
+assumption. -/
 inductive RelFaultKind where
   | transient (duration : Nat)
   | intermittent (recurrences : Nat)
   | permanent
+  | latent
+  | progressive
+  | correlated
 deriving DecidableEq, Repr
 
 /-- The externally observable failure class caused by a fault (Section 6):
@@ -56,33 +67,6 @@ inductive RelFailureClass where
   | omission
   | byzantine
 deriving DecidableEq, Repr
-
-/-- One modeled fault (Section 5): stable identity, origin, temporal kind,
-whether it is detectable, and the affected components. -/
-structure RelFault where
-  ident : String
-  origin : RelFaultOrigin
-  kind : RelFaultKind
-  detectable : Bool
-  affects : List String
-deriving DecidableEq, Repr
-
-/-- Classification into a failure class (Section 6): permanent faults
-crash; intermittent faults cause omissions; transient faults cause
-omissions when detectable and otherwise deviate arbitrarily. -/
-def relClassify (f : RelFault) : RelFailureClass :=
-  match f.kind with
-  | .permanent => .crash
-  | .intermittent _ => .omission
-  | .transient _ => if f.detectable then .omission else .byzantine
-
-/-- Classification is deterministic in the declared fault data: the fault
-identity string plays no role (Sections 5 and 6, PO-034-001). -/
-theorem relClassifyDeterministic (f : RelFault) :
-    relClassify { f with ident := "a" } = relClassify { f with ident := "b" } := by
-  cases f.kind <;> simp [relClassify]
-
-/-! ## Component model and fault injection (Sections 5, 21.7) -/
 
 /-- The modeled state of one local component: running flag, corruption
 flag, the number of injected faults, and the payload state. -/
@@ -97,6 +81,45 @@ deriving DecidableEq, Repr
 def RelComponentState.ok (st : RelComponentState) : Bool :=
   st.running && !st.corrupted
 
+/-- One modeled fault (Section 5): stable identity, origin, temporal kind,
+whether it is detectable, the affected components, the declared
+trigger-condition description, the trigger as an evaluable Boolean
+predicate over component state (activation is a checked state transition —
+a listed fault is not an exercised one), the declared effects, and — for
+correlated faults — the declared independence justification (Section 4.6:
+independence is never assumed without explicit justification). -/
+structure RelFault where
+  ident : String
+  origin : RelFaultOrigin
+  kind : RelFaultKind
+  detectable : Bool
+  affects : List String
+  trigger : Option String
+  triggerHolds : RelComponentState → Bool
+  effects : List String
+  independence : Option String
+
+/-- Classification into a failure class (Section 6): permanent faults
+crash; intermittent and latent faults cause omissions (latent faults
+surface as missed behavior once activated); progressive faults deviate
+arbitrarily as they worsen; correlated faults surface as omissions through
+their shared cause; transient faults cause omissions when detectable and
+otherwise deviate arbitrarily. -/
+def relClassify (f : RelFault) : RelFailureClass :=
+  match f.kind with
+  | .permanent => .crash
+  | .intermittent _ => .omission
+  | .latent => .omission
+  | .progressive => .byzantine
+  | .correlated => .omission
+  | .transient _ => if f.detectable then .omission else .byzantine
+
+/-- Classification is deterministic in the declared fault data: the fault
+identity string plays no role (Sections 5 and 6, PO-034-001). -/
+theorem relClassifyDeterministic (f : RelFault) :
+    relClassify { f with ident := "a" } = relClassify { f with ident := "b" } := by
+  cases f.kind <;> simp [relClassify]
+
 /-- An injection result: the injected successor state or a rejection reason. -/
 inductive RelInjectResult where
   | injected : RelComponentState → RelInjectResult
@@ -104,11 +127,16 @@ inductive RelInjectResult where
 deriving DecidableEq, Repr
 
 /-- Fault injection (Sections 5 and 21.7), a total function: a down
-component rejects the injection; a permanent fault stops the component;
-transient and intermittent faults corrupt state. Injection is evidence of
-one modeled transition, never of universal fault tolerance (Section 29). -/
+component rejects the injection; a fault whose declared trigger condition
+does not hold at the component state is not injected (`trigger-not-met`) —
+injection is evidence of one modeled, triggered transition, never of
+universal fault tolerance (Section 29); a permanent fault stops the
+component; transient, intermittent, progressive, and correlated faults
+corrupt state; a latent fault is planted but dormant — the component is
+not yet corrupted. -/
 def relInjectFault (st : RelComponentState) (f : RelFault) : RelInjectResult :=
   if !st.running then .rejected "component-down"
+  else if !f.triggerHolds st then .rejected "trigger-not-met"
   else
     match f.kind with
     | .permanent =>
@@ -116,6 +144,12 @@ def relInjectFault (st : RelComponentState) (f : RelFault) : RelInjectResult :=
     | .intermittent _ =>
         .injected { st with corrupted := true, faults := st.faults + 1 }
     | .transient _ =>
+        .injected { st with corrupted := true, faults := st.faults + 1 }
+    | .latent =>
+        .injected { st with faults := st.faults + 1 }
+    | .progressive =>
+        .injected { st with corrupted := true, faults := st.faults + 1 }
+    | .correlated =>
         .injected { st with corrupted := true, faults := st.faults + 1 }
 
 /-! ## Detection: watchdogs and heartbeats (Section 7) -/
@@ -139,7 +173,7 @@ def relBeat (wd : RelWatchdog) (ws : RelWatchdogState) : RelWatchdogState :=
     { missed := ws.missed + 1, detected := false }
 
 /-- One observed heartbeat: the counter resets and detection clears. -/
-def relHeartbeat (ws : RelWatchdogState) : RelWatchdogState :=
+def relHeartbeat (_ws : RelWatchdogState) : RelWatchdogState :=
   { missed := 0, detected := false }
 
 /-- A schedule of `n` consecutive missed beats from an observation state. -/
@@ -362,14 +396,29 @@ structure RelClaim where
   requiredRecoveries : Nat
 deriving DecidableEq, Repr
 
-/-- The verdict of the claim checker (Section 23), a subset of the spec's
-status table, kept distinct rather than collapsed into one value. -/
+/-- The verdict of the claim checker (Section 23), aligned with the spec's
+status table and kept distinct rather than collapsed into one value; the
+proven statuses beyond provenResilient are produced only by dedicated
+checks over declared evidence. -/
 inductive RelVerdict where
   | provenResilient
+  | provenReliable
+  | provenFaultTolerant
+  | provenFaultContained
+  | provenRecoverable
+  | provenDurable
+  | provenAvailable
+  | statisticallySupported
   | recoveryFailure
   | conditional
   | bounded
+  | degraded
+  | reliabilityViolation
+  | faultModelIncomplete
   | unknown
+  | unsupported
+  | invalidModel
+  | resourceExhausted
 deriving DecidableEq, Repr
 
 /-- Whether evidence fully supports the claim: thresholds met, all recoveries succeeded. -/
@@ -406,9 +455,80 @@ theorem relCheckClaimSound (ev : RelEvidence) (cl : RelClaim)
   | false =>
       unfold relCheckClaim at h
       by_cases hr : ev.recoveriesAttempted > ev.recoveriesSucceeded
-      · rw [if_pos hr] at h
+      · rw [ite_eq_left hr] at h
         exact RelVerdict.noConfusion h
-      · rw [if_neg hr, hs, if_neg (of_decide_eq_false (by decide))] at h
+      · rw [ite_eq_right hr, hs,
+          ite_eq_right (of_decide_eq_false (by decide))] at h
         split at h <;> exact absurd h (by simp)
+
+/-! ## Fault-model completeness and verdict lifting (Sections 4.6, 5, 23) -/
+
+/-- Fault-model completeness (Section 4.6, 5): the model must not assume
+independent failures unless independence is explicitly justified — a
+correlated fault without an independence justification makes the fault
+model incomplete. -/
+def relFaultModelComplete (fs : List RelFault) : Bool :=
+  fs.all (fun f =>
+    match f.kind with
+    | .correlated => f.independence.isSome
+    | _ => true)
+
+/-- Lift fault-model completeness into the verdict language (Section 23):
+an incomplete fault model is reported as faultModelIncomplete, never
+silently treated as complete; a complete model alone certifies nothing, so
+it leaves the status unknown. -/
+def relVerdictOfModel (fs : List RelFault) : RelVerdict :=
+  if relFaultModelComplete fs then .unknown else .faultModelIncomplete
+
+/-- A sample transient fault: hardware origin, declared trigger condition
+and evaluable trigger over component state, and declared effects. -/
+def relSampleTransient : RelFault :=
+  { ident := "f-bitflip", origin := .hardware, kind := .transient 2,
+    detectable := true, affects := ["mem0"],
+    trigger := some "corruption when data nonempty",
+    triggerHolds := fun st => !st.data.isEmpty,
+    effects := ["memory-corruption"], independence := none }
+
+/-- A sample correlated fault whose shared cause is a common power domain;
+the independence justification is declared data. -/
+def relSampleCorrelated : RelFault :=
+  { ident := "f-power", origin := .environment, kind := .correlated,
+    detectable := true, affects := ["nodeA", "nodeB"],
+    trigger := some "power-domain disturbance",
+    triggerHolds := fun _ => true,
+    effects := ["simultaneous-restart"],
+    independence := some "independence justified: nodes on separate power feeds" }
+
+/-- A correlated fault without an independence justification: injection
+still models the transition, but the fault model is incomplete (Section
+4.6), and the completeness lift reports faultModelIncomplete rather than
+silently passing; the justified correlated fault and the transient fault
+leave the model complete. -/
+def relSampleCorrelatedUnjustified : RelFault :=
+  { relSampleCorrelated with ident := "f-power-bare", independence := none }
+
+/-- The trigger consult (Sections 5, 21.7): the transient fault injects
+only into a component whose state satisfies the declared trigger; the
+same fault into an untriggered state is explicitly rejected, and a latent
+fault is planted without corruption. -/
+example :
+    relInjectFault { running := true, corrupted := false, faults := 0, data := [] }
+        relSampleTransient = .rejected "trigger-not-met"
+      ∧ relInjectFault { running := true, corrupted := false, faults := 0, data := [1] }
+          relSampleTransient
+        = .injected { running := true, corrupted := true, faults := 1, data := [1] }
+      ∧ relInjectFault { running := true, corrupted := false, faults := 0, data := [1] }
+          { relSampleTransient with kind := .latent, ident := "f-dormant" }
+        = .injected { running := true, corrupted := false, faults := 1, data := [1] } :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- The honesty flag for correlated faults (Section 4.6, 23): a correlated
+fault without an independence justification makes the fault model
+incomplete; declaring the justification restores completeness without
+upgrading any verdict. -/
+example :
+    relVerdictOfModel [relSampleCorrelatedUnjustified] = .faultModelIncomplete
+      ∧ relVerdictOfModel [relSampleTransient, relSampleCorrelated] = .unknown :=
+  ⟨rfl, rfl⟩
 
 end L0

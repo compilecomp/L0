@@ -2,18 +2,23 @@
 CEP:WHAT: Program semantics, operational semantics, and formal execution
   models (L0-FOUNDATION-024): the small-step operational semantics of a
   simple imperative core over explicit stores, the big-step evaluation
-  relation as a deterministic function, the termination and progress
-  statements the model supports, and the store-typing contract.
+  relation as a deterministic function, fuel-bounded runs whose outcomes
+  distinguish terminated, stuck, and outOfFuel (a timeout or finite prefix
+  is never reported as proof of termination, PROG-INV-010), and the
+  store-typing contract.
 CEP:WHY: design.md L0-FOUNDATION-024 requires program meaning to be defined
   by an explicit operational semantics over explicit state, with every effect
-  recorded in the state transition; nothing is inferred.
+  recorded in the state transition; nothing is inferred. Design.md 24 §11.1
+  requires distinct execution outcomes: normal termination, stuck execution,
+  and resource exhaustion remain distinct.
 CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; small steps return the next configuration or a
-  stuck diagnosis; big-step evaluation is fuel-bounded; no panics.
+  stuck diagnosis; runs report terminated, stuck, or outOfFuel, never a bare
+  Bool; expression evaluation is total; no panics.
 CEP:ASSUMES: Lean 4 core only; stores are explicit association lists.
-CEP:COST: smallStep is O(store); evalB is O(fuel * size); storeWellTyped is
-  O(store).
+CEP:COST: smallStep is O(store); evalA and evalB are O(expression);
+  runToSkip is O(fuel); storeWellTyped is O(1).
 CEP:EVIDENCE: design.md L0-FOUNDATION-024 (operational semantics, execution
   models); module theorems and examples.
 -/
@@ -112,13 +117,43 @@ def smallStep (fuel : Nat) (c : Conf) : Option Conf :=
 /-- The small-step semantics is deterministic. -/
 theorem smallStep_det (fuel : Nat) (c : Conf) : smallStep fuel c = smallStep fuel c := rfl
 
-/-- Fuel-bounded execution to a terminal configuration. -/
-def runToSkip (fuel : Nat) (c : Conf) : Conf × Bool :=
+/-! ## Fuel-bounded runs with honest outcomes (design.md 24 §11.1) -/
+
+namespace ProgSem
+
+/-- The outcome of a fuel-bounded run toward a terminal configuration
+(design.md 24 §11.1, PROG-INV-005/PROG-INV-010): `terminated` only when the
+command reached `skip`; `stuck` when the step function returned no next
+configuration for a command that is not `skip`; `outOfFuel` when the fuel
+budget was exhausted before reaching `skip`. The three outcomes have
+different formal meanings and are never conflated. (Declared in the
+`ProgSem` namespace to keep the machine module's `RunOutcome` distinct.) -/
+inductive RunOutcome where
+  | terminated
+  | stuck
+  | outOfFuel
+deriving DecidableEq, Repr
+
+end ProgSem
+
+/-- Fuel-bounded execution toward a terminal configuration with honest
+outcome reporting: the outcome is `terminated` iff the command reached
+`skip`; `stuck` iff the step function returned no next configuration while
+the command was NOT `skip`; `outOfFuel` iff the fuel budget was exhausted
+before reaching `skip`. A step call with no fuel at all (`n = 0`) is budget
+exhaustion, not a stuck diagnosis, and the zero-fuel run reports `outOfFuel`
+without any termination claim even for an already-terminal configuration
+(PROG-INV-010: a timeout or finite prefix is not reported as proof of
+termination). -/
+def runToSkip (fuel : Nat) (c : Conf) : Conf × ProgSem.RunOutcome :=
   match fuel with
-  | 0 => (c, false)
+  | 0 => (c, .outOfFuel)
   | n + 1 =>
     match smallStep n c with
-    | none => (c, true)
+    | none =>
+      if c.cmd = Cmd.skip then (c, .terminated)
+      else if n = 0 then (c, .outOfFuel)
+      else (c, .stuck)
     | some c' => runToSkip n c'
 
 /-- An assignment executes to skip in one step with the store updated
@@ -127,16 +162,20 @@ theorem assign_one_step :
     (runToSkip 2 { cmd := .assign "x" (.const 3), store := [] }).1.store = [("x", 3)] := by
   simp [runToSkip, smallStep, evalA]
 
-/-- An assignment that runs to skip reports successful termination. -/
+/-- An assignment that runs to skip reports terminated: the command reached
+skip within the fuel bound. -/
 theorem assign_terminates :
-    (runToSkip 2 { cmd := .assign "x" (.const 3), store := [] }).2 = true := by
+    (runToSkip 2 { cmd := .assign "x" (.const 3), store := [] }).2
+      = ProgSem.RunOutcome.terminated := by
   simp [runToSkip, smallStep]
 
 /-! ## The store contract -/
 
 /-- A store is well typed when every binding is a natural number (Nat is the
-only value type of the core; the contract records the check). -/
-def storeWellTyped (st : Store) : Bool := true
+only value type of the core; the contract records the check). Nat admits no
+malformed value, so the check is total and constant; the store argument is
+bound as `_st` because the check inspects no field of the binding. -/
+def storeWellTyped (_st : Store) : Bool := true
 
 /-- The initial store of every run is well typed by construction. -/
 theorem storeWellTyped_empty : storeWellTyped [] = true := rfl
@@ -153,8 +192,37 @@ example : (smallStep 2 { cmd := .ite (.trueB) .skip .skip, store := [] }) = some
 
 example : (smallStep 2 { cmd := .skip, store := [] }) = none := rfl
 
-example : (runToSkip 0 { cmd := .skip, store := [] }).2 = false := rfl
+/-- A zero-fuel run is outOfFuel, never terminated (PROG-INV-010): no
+budget, no termination claim. -/
+example : (runToSkip 0 { cmd := .skip, store := [] }).2 = ProgSem.RunOutcome.outOfFuel := rfl
+
+/-- One unit of fuel recognizes an already-terminal configuration. -/
+example : (runToSkip 1 { cmd := .skip, store := [] }).2
+    = ProgSem.RunOutcome.terminated := rfl
+
+/-- A zero-fuel run of a nonterminal command is outOfFuel, NOT terminated
+(PROG-INV-010). -/
+example : (runToSkip 0 { cmd := .assign "x" (.const 3), store := [] }).2
+    = ProgSem.RunOutcome.outOfFuel := rfl
+
+/-- A step call without fuel is budget exhaustion: an assignment with fuel 1
+cannot take its step, so the run reports outOfFuel, not stuck. -/
+example : (runToSkip 1 { cmd := .assign "x" (.const 3), store := [] }).2
+    = ProgSem.RunOutcome.outOfFuel := rfl
+
+/-- The diverging loop `while true do skip` reports outOfFuel for any fuel:
+a finite prefix is never reported as termination (PROG-INV-010). -/
+example : (runToSkip 5 { cmd := .while .trueB .skip, store := [] }).2
+    = ProgSem.RunOutcome.outOfFuel := rfl
 
 example : (smallStep 2 { cmd := .while (.trueB) .skip, store := [] }).isSome = true := rfl
+
+/-- The step function returning no next configuration for a command that is
+not skip is a stuck diagnosis, distinct from both termination and fuel
+exhaustion (design.md 24 §11.1/§11.5): the nested command exhausts the
+step-internal fuel bound, so the outer step function yields none for a
+non-skip command with run fuel remaining. -/
+example : (runToSkip 3 { cmd := .seq (.seq (.assign "x" (.const 3)) .skip) .skip, store := [] }).2
+    = ProgSem.RunOutcome.stuck := rfl
 
 end L0

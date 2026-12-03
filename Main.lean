@@ -86,8 +86,12 @@ def main (args : List String) : IO UInt32 := do
         | files => (Profile.research, files)
       match files with
       | [path] => do
-          let src <- IO.FS.readFile path
-          Main.runCheck profile src
+          try
+            let src <- IO.FS.readFile path
+            Main.runCheck profile src
+          catch _ =>
+            IO.println s!"error: cannot read file {path}"
+            return 2
       | _ => do
           IO.println Main.usage
           return 3

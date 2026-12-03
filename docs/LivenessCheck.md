@@ -6,12 +6,20 @@ The liveness certificate and verdict layer (design.md L0-FOUNDATION-028): counte
 
 ## Formal Definitions
 
-- `LivCounterexampleKind`, `LivCounterexample`, `checkLivCounterexample`
-- `TermCert`, `livTraceCovered`, `livClaimBoundOk`, `livClaimStrategyOk`, `livClaimKindOk`, `checkTermCert`
-- `LivenessCert`, `checkLivenessCert`
-- `BoundKind`, `BoundedVerifCert`, `checkBoundedVerifCert`
-- `LivResult` (including `provenObstructionFree` for the spec 8.5 progress guarantee), `livClassifyTermCert`, `livClassifyLivenessCert`, `livClassifyCounterexample`, `livClassifyBoundedCert`
-- Case studies: `livPingStep`, `fairAllEnabled_exists_anyEnabled`, `fairCycleStrong_implies_weak`, `fairStrong_implies_weak`, `livCountdownWork`, `livCountdownTrace`, `rankRemainingSteps_countdown`, `livCountdownModel`, `livCountdownRankTable`, `livCountdownCert`, `checkTermCert_sound`, `checkTermCert_repeat`, `checkLivCounterexample_deterministic`, `livCounterexample_livelock_witnesses`
+- `LivCounterexampleKind` — `inductive LivCounterexampleKind | deadlockWitness | starvationWitness | livelockWitness | fairnessViolationWitness`: the four witness kinds of spec 15.
+- `LivCounterexample` — `structure LivCounterexample where kind : LivCounterexampleKind, path : List LivConfig, lasso : LivLasso, schedule : FairLasso`: the claimed violation kind with its finite evidence path, trace lasso, and schedule fairness witness.
+- `checkLivCounterexample (step : LivConfig → LivConfig → Bool) (goal eligible : LivConfig → Bool) (ce : LivCounterexample) : Bool` — independent checking per witness kind; a fairness-violation witness must satisfy strong fairness yet still avoid the goal (spec 15.4).
+- `TermCert` — `structure TermCert where claim : TermClaim, measure : RankStructure, rankTable : List (LivConfig × List Nat), rankFallback : List Nat, trace : LivTrace, modelSteps : List LivStep`: the termination certificate; `livTraceCovered (t : LivTrace) (model : List LivStep) : Bool` requires every evidence step to be a declared model step.
+- `checkTermCert (c : TermCert) : Bool` — the evidence trace must be linked and covered by the declared model, every covered step must strictly decrease the declared measure, the trace must reach an accepted terminal outcome, and the claim's quantitative (`livClaimBoundOk`), strategic (`livClaimStrategyOk`), and kind (`livClaimKindOk`) obligations must hold.
+- `LivenessCert` — `structure LivenessCert where obligation : LivObligation, profile : FairProfile, environmentAssumptions : List (String × Bool), evidence : LivTrace, progressMeasure : List (LivConfig × Nat)`: the liveness certificate.
+- `checkLivenessCert (p : LivConfig → Bool) (c : LivenessCert) : Bool` — the evidence must be linked and satisfy the obligation under the declared interpretation, and every environmental assumption must be verified.
+- `BoundedVerifCert` — `structure BoundedVerifCert where exploredBound : Nat, boundKind : BoundKind, initialStateCoverage transitionCoverage : Bool, resourceLimits : Nat, exhaustedResources : Bool, remainingScope : String`: the bounded-verification certificate with the kinds of `BoundKind` (stepBound, stateBound, timeBound, resourceBound).
+- `checkBoundedVerifCert (c : BoundedVerifCert) : Bool` — incomplete coverage requires a nonempty remaining-scope description; a bounded result never certifies the unbounded property.
+- `LivResult` — `inductive LivResult | provenTerminates | provenMustTerminate | provenMayTerminate | provenNonterminating | provenFairNontermination | provenLiveness | provenDeadlockFree | provenStarvationFree | provenLockFree | provenWaitFree | provenObstructionFree | provenBoundedProgress | provenAlmostSureTermination | conditionalProof | counterexampleFound | boundExceeded | resourceExhausted | unknown | unsupported | invalidModel`: result classification (spec 17); the statuses are deliberately not interchangeable, and may-termination is never reported as must-termination.
+- `livClassifyTermCert (c : TermCert) : LivResult` — unverified assumptions force conditionalProof; an invalid claim kind forces invalidModel; otherwise the exact claim class is reported.
+- `livClassifyLivenessCert (p : LivConfig → Bool) (c : LivenessCert) : LivResult` — the obligation kind decides between provenLiveness and provenBoundedProgress; unverified assumptions force conditionalProof.
+- `livClassifyCounterexample (checked : Bool) (kind : LivCounterexampleKind) : LivResult` — a checked livelock witness establishes provenNonterminating; a checked fairness-violation witness provenFairNontermination; deadlock and starvation witnesses yield counterexampleFound.
+- `livClassifyBoundedCert (c : BoundedVerifCert) : LivResult` — exhausted resources report resourceExhausted, otherwise boundExceeded.
 
 ## Algorithm
 
@@ -27,7 +35,7 @@ Certificate checkers are O(trace * model) through transition coverage: the cover
 
 ## Integration Points
 
-Depends on: L0.Liveness (which imports L0.Basic): traces, termination classes, ranking functions, fairness profiles, temporal obligations. Depended on by: root module.
+Depends on: L0.Liveness (which imports L0.Basic). It consumes the execution traces, termination classes, ranking functions, fairness profiles, and temporal obligations through the signatures `livPathConnected (step : LivConfig → LivConfig → Bool) : List LivConfig → Bool`, `livLastConfig (cs : List LivConfig) : Option LivConfig`, `livCheckLivelock (step : LivConfig → LivConfig → Bool) (goal : LivConfig → Bool) (l : LivLasso) : Bool`, `livCheckStarvation (step : LivConfig → LivConfig → Bool) (goal eligible : LivConfig → Bool) (l : LivLasso) : Bool`, `fairStrongSatisfied (l : FairLasso) : Bool`, `rankMeasureDecrease (m : RankStructure) (old new : List Nat) : Bool`, `rankLookup (table : List (LivConfig × List Nat)) (fallback : List Nat) (c : LivConfig) : List Nat`, `rankStepsDecrease (m : RankStructure) (ρ : LivConfig → List Nat) (t : LivTrace) : Bool`, `livTraceReachesAccepted (t : LivTrace) : Bool`, `LivTrace.linked (t : LivTrace) : Bool`, `livEvalObligation (p : LivConfig → Bool) (t : LivTrace) : LivObligation → Bool`, `livHasUnverifiedAssumptions (claim : TermClaim) : Bool`. Depended on by: root module (L0.lean).
 
 ## Known Limitations
 

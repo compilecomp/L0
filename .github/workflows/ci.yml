@@ -71,12 +71,17 @@ jobs:
           exit $fail
       - name: No anonymous work markers (CEP-LINT-TODO-OWNER)
         run: |
-          if grep -rnE "TODO|FIXME|XXX|HACK" L0/ Main.lean L0.lean; then
+          if grep -rniE "TODO|FIXME|XXX|HACK" L0/ Main.lean L0.lean; then
             exit 1
           fi
       - name: No placeholder vocabulary (CEP-LINT-PLACEHOLDER)
         run: |
-          if grep -rniE "not implemented|unimplemented|tbd|wip" L0/ Main.lean L0.lean --include="*.lean" | grep -v "CEP:"; then
+          if grep -rniE "not implemented|unimplemented|tbd|wip|placeholder|fixme" L0/ Main.lean L0.lean --include="*.lean" | grep -v "CEP:"; then
+            exit 1
+          fi
+      - name: Lean-level FV bans (standards.md 54.3.1)
+        run: |
+          if grep -rnE "by[[:space:]]+sorry|sorryAx|\bunsafe[[:space:]]+(def|rec|partial|inline)\b|\bpartial[[:space:]]+(def|inductive|structure)\b|^axiom[[:space:]]+[a-zA-Z_][a-zA-Z0-9_.]*[[:space:]]*:" L0/ Main.lean L0.lean; then
             exit 1
           fi
       - name: Secret scan (CEP-LINT-SECRET-SCAN)

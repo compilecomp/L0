@@ -364,10 +364,10 @@ private def cycleDetected : Bool :=
     [{ code := DiagCode.E008, subject := "T1c",
        detail := "circular proof dependency T1c -> T2c -> T1c" }])
 
-/-- Suite B dotted-identifier finding: Parser-generated certificate identifiers
-carry dots while the structural identifier check accepts only simple identifiers.
-Recorded 0.1 inconsistency. -/
-private def dottedIdRejected : Bool :=
+/-- Suite B dotted-identifier check: Parser-generated certificate identifiers
+carry dots and the structural identifier check accepts them (design.md 5.1
+identifiers are registry strings). -/
+private def dottedIdAccepted : Bool :=
   Cert.validateStructure (fxPremiseCert "Identity.proof") == []
 
 /-- Suite B: proof integrity (design.md 13). Reject invalid inference rules,
@@ -399,7 +399,7 @@ def Tests.suiteB : List TestResult :=
       cycleDetected
       "Env.findCycle returns the witness and Env.validate emits L0-E008"
   , Tests.check "B8 dotted certificate identifier"
-      dottedIdRejected
+      dottedIdAccepted
       "Certificate identifiers are registry strings; dotted ids validate structurally"
   ]
 

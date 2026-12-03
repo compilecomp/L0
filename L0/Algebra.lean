@@ -1,23 +1,26 @@
 /- CEP:FILE: L0/Algebra.lean
-CEP:WHAT: Algebraic foundations of L0 (L0-FOUNDATION-004 sections 1-9): the
-  type universe hierarchy, algebraic signatures, theories as signature plus
-  laws, structures with explicit law witnesses, equivalence and order relations
-  as witness-carrying records, the distinct equality notions, homomorphisms
-  with commutation witnesses, the product/substructure/quotient constructions,
-  and partial operations with explicit domain predicates.
-CEP:WHY: design.md L0-FOUNDATION-004 requires every algebraic object to have an
-  explicit construction, every operation an explicit type, every law an explicit
-  proposition with a proven witness, and forbids implicit coercion or
-  unverified structure inheritance.
+CEP:WHAT: Algebraic foundations of L0 (L0-FOUNDATION-004 sections 1-11): the
+  type universe hierarchy; signatures whose operation symbols carry totality,
+  domain conditions, resource contracts, and provenance; theories as signature
+  plus laws; law-witnessed structures; equivalence and order relations as
+  witness-carrying records; the five distinct equality notions; homomorphisms
+  with commutation witnesses; the product/substructure/generated/free/
+  quotient constructions; partial operations with explicit domains; and the
+  structure ladder (monoid, group, ring, field) as law-witnessed records.
+CEP:WHY: design.md L0-FOUNDATION-004 requires every algebraic object to have
+  an explicit construction, every operation an explicit type and declared
+  totality, every law an explicit proposition with a proven witness, every
+  partial operation an explicit domain, and forbids implicit coercion,
+  unverified structure inheritance, and the conflation of equality notions.
 CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; well-formedness is checked by total checkers
   returning Bool or diagnostic lists; no panics.
 CEP:ASSUMES: Lean 4 core only; algebraic laws are data (witness references),
   not Lean proofs; the kernel remains the sole proof authority.
-CEP:COST: Signature/structure well-formedness checks are O(size of the
-  signature); the homomorphism completeness check is O(operations);
-  constructions are O(operations).
+CEP:COST: Signature/structure/ladder well-formedness checks are O(size of the
+  signature or record); homomorphism completeness and constructions are
+  O(operations).
 CEP:EVIDENCE: design.md L0-FOUNDATION-004 1-9; module theorems and examples.
 -/
 
@@ -44,12 +47,35 @@ deriving DecidableEq, Repr
 
 /-! ## Signatures and theories (design.md L0-FOUNDATION-004 4-5) -/
 
-/-- An operation symbol with its arity and result carrier. -/
+/-- Totality status of an operation symbol (design.md 004 5.4): total
+(defined on every argument tuple) or partial (defined only on its declared
+domain). -/
+inductive TotalityKind where
+  | totalOp
+  | partialOp
+deriving DecidableEq, Repr
+
+/-- An operation symbol with its arity, result carrier, totality status,
+optional domain condition, optional resource contract, and provenance
+(design.md 004 5.4). Partiality is explicit, never silent. -/
 structure OpSym where
   name : String
   arity : List Carrier
   result : Carrier
+  totality : TotalityKind
+  domainCond : Option String
+  resourceContract : Option String
+  provenance : Option String
 deriving DecidableEq, Repr
+
+/-- Operation-symbol well-formedness (design.md 004 5.4): the symbol is
+named, and a partial operation always declares the domain on which it is
+defined. A total operation needs no domain condition. -/
+def OpSym.ok (o : OpSym) : Bool :=
+  !o.name.isEmpty &&
+  match o.totality with
+  | .totalOp => true
+  | .partialOp => o.domainCond.isSome
 
 /-- A relation symbol with its argument carriers. -/
 structure RelSym where
@@ -63,6 +89,14 @@ structure AlgSig where
   ops : List OpSym
   rels : List RelSym
 deriving DecidableEq, Repr
+
+/-- Signature well-formedness: every carrier and relation symbol is named,
+and every operation symbol passes `OpSym.ok` (in particular, a partial
+operation without a domain condition makes the signature ill formed). -/
+def AlgSig.ok (s : AlgSig) : Bool :=
+  s.carriers.all (fun c => !c.name.isEmpty)
+  && s.ops.all OpSym.ok
+  && s.rels.all (fun r => !r.name.isEmpty)
 
 /-- A law: a named proposition over the signature, stated as data. -/
 structure AlgLaw where
@@ -140,11 +174,16 @@ deriving DecidableEq, Repr
 def OrderRel.ok (r : OrderRel) : Bool :=
   !r.name.isEmpty && !r.reflexiveW.isEmpty && !r.antisymmetricW.isEmpty && !r.transitiveW.isEmpty
 
-/-- The distinct equality notions of the spec, never silently conflated. -/
+/-- The five distinct equality notions of the spec (design.md 004 section 9):
+definitional (9.1), propositional (9.2), relation-based equivalence (9.3),
+semantic correspondence (9.4), and observational equivalence (9.5). The
+notions are never silently conflated. -/
 inductive EqKind where
   | definitional
+  | propositional
   | equivalence
   | semanticCorrespondence
+  | observational
 deriving DecidableEq, Repr
 
 /-- Comparing two equality notions is rejected unless they are the same
@@ -210,6 +249,163 @@ def QuotientStruct.ok (q : QuotientStruct) : Bool :=
   && q.base.theory.sig.ops.all (fun op =>
     q.wellDefined.any (fun w => w.1 == op.name && !w.2.isEmpty))
 
+/-! ## Substructures, generated and free structures (design.md 004 11) -/
+
+/-- A substructure: a named sub-carrier of an ambient structure with one
+closure witness per operation (for all a, b in the subset, a o b stays in it,
+with evidence; design.md 004 11.1). -/
+structure Substruct where
+  name : String
+  ambient : String
+  carrierSubset : String
+  closure : List (String × String)
+deriving DecidableEq, Repr
+
+/-- Substructure completeness: named, the ambient structure and the
+sub-carrier declared, and every operation of the signature carries a closure
+witness. -/
+def Substruct.ok (s : Substruct) (sig : AlgSig) : Bool :=
+  !s.name.isEmpty && !s.ambient.isEmpty && !s.carrierSubset.isEmpty
+  && sig.ops.all (fun op => s.closure.any (fun c => c.1 == op.name && !c.2.isEmpty))
+
+/-- Substructure honesty: no closure witness names an undeclared operation
+(mirrors `AlgStruct.noOrphans`). -/
+def Substruct.noOrphans (s : Substruct) (sig : AlgSig) : Bool :=
+  s.closure.all (fun c => sig.ops.any (fun op => op.name == c.1))
+
+/-- Representation kind of a generated structure (design.md 004 11.3): the
+construction states whether its result is finite, symbolic, or potentially
+infinite. -/
+inductive GeneratedRepr where
+  | finite
+  | symbolic
+  | potentiallyInfinite
+deriving DecidableEq, Repr
+
+/-- A generated structure: generators inside an ambient structure, the
+closure witnesses, and the declared representation kind (design.md 004
+11.3). -/
+structure Generated where
+  name : String
+  ambient : String
+  generators : List String
+  closure : List (String × String)
+  representation : GeneratedRepr
+deriving DecidableEq, Repr
+
+/-- Generated-structure completeness: named, ambient declared, at least one
+generator, and every operation of the signature carries a closure witness. -/
+def Generated.ok (g : Generated) (sig : AlgSig) : Bool :=
+  !g.name.isEmpty && !g.ambient.isEmpty && !g.generators.isEmpty
+  && sig.ops.all (fun op => g.closure.any (fun c => c.1 == op.name && !c.2.isEmpty))
+
+/-- Generated-structure honesty: no closure witness names an undeclared
+operation. -/
+def Generated.noOrphans (g : Generated) (sig : AlgSig) : Bool :=
+  g.closure.all (fun c => sig.ops.any (fun op => op.name == c.1))
+
+/-- A free structure: generators plus the two separate witnesses of the
+universal mapping property (design.md 004 11.4: existence and uniqueness of
+the canonical homomorphism are separate proof obligations). -/
+structure FreeStruct where
+  name : String
+  generators : List String
+  existenceW : String
+  uniquenessW : String
+deriving DecidableEq, Repr
+
+/-- Free-structure completeness: named, nonempty generator list, and both
+universal-property obligations carry certificate references. -/
+def FreeStruct.ok (f : FreeStruct) : Bool :=
+  !f.name.isEmpty && !f.generators.isEmpty
+  && !f.existenceW.isEmpty && !f.uniquenessW.isEmpty
+
+/-- Free-structure honesty: existence and uniqueness are witnessed by
+distinct certificates; one certificate never silently covers both
+obligations. -/
+def FreeStruct.honest (f : FreeStruct) : Bool :=
+  f.existenceW != f.uniquenessW
+
+/-! ## The standard structure ladder (design.md 004 section 7) -/
+
+/-- Monoid law witnesses at the data level (design.md 004 7.3): the carrier,
+the operation, the unit, and the three law witnesses (associativity and the
+two identity laws). -/
+structure MonoidLaws where
+  carrier : String
+  op : String
+  unit : String
+  assocW : LawWitness
+  leftIdW : LawWitness
+  rightIdW : LawWitness
+deriving DecidableEq, Repr
+
+/-- Monoid completeness: carrier, operation, and unit are declared and all
+three laws carry named certificates. -/
+def MonoidLaws.ok (m : MonoidLaws) : Bool :=
+  !m.carrier.isEmpty && !m.op.isEmpty && !m.unit.isEmpty
+  && [m.assocW, m.leftIdW, m.rightIdW].all
+       (fun w => !w.lawName.isEmpty && !w.certificate.isEmpty)
+
+/-- Group law witnesses (design.md 004 7.4): a monoid plus the inverse
+operation and the two inverse laws. -/
+structure GroupLaws where
+  monoid : MonoidLaws
+  inv : String
+  invLeftW : LawWitness
+  invRightW : LawWitness
+deriving DecidableEq, Repr
+
+/-- Group completeness: the monoid laws plus a declared inverse operation
+with both inverse-law certificates. -/
+def GroupLaws.ok (g : GroupLaws) : Bool :=
+  g.monoid.ok && !g.inv.isEmpty
+  && [g.invLeftW, g.invRightW].all
+       (fun w => !w.lawName.isEmpty && !w.certificate.isEmpty)
+
+/-- The law-witness table a group contributes to an `AlgStruct`: the three
+monoid laws followed by the two inverse laws, in a fixed order. This keeps
+the ladder data-level consistent with `AlgStruct`: a group record and its
+witness table never diverge. -/
+def GroupLaws.witnesses (g : GroupLaws) : List LawWitness :=
+  [g.monoid.assocW, g.monoid.leftIdW, g.monoid.rightIdW, g.invLeftW, g.invRightW]
+
+/-- Ring law witnesses (design.md 004 7.7): an additive abelian group (the
+group laws plus an additive commutativity witness), a multiplicative monoid,
+and the two distributivity laws. Commutativity of multiplication is not
+claimed. -/
+structure RingLaws where
+  addGroup : GroupLaws
+  mulMonoid : MonoidLaws
+  addCommW : LawWitness
+  distribLeftW : LawWitness
+  distribRightW : LawWitness
+deriving DecidableEq, Repr
+
+/-- Ring completeness: the additive group, the multiplicative monoid, the
+additive commutativity witness, and both distributivity certificates. -/
+def RingLaws.ok (r : RingLaws) : Bool :=
+  r.addGroup.ok && r.mulMonoid.ok
+  && [r.addCommW, r.distribLeftW, r.distribRightW].all
+       (fun w => !w.lawName.isEmpty && !w.certificate.isEmpty)
+
+/-- Field law witnesses (design.md 004 7.11): a ring plus the multiplicative
+inverse, whose nonzero domain condition must be explicit in the record. -/
+structure FieldLaws where
+  ring : RingLaws
+  inv : String
+  invNonzeroDomain : String
+  invLeftW : LawWitness
+  invRightW : LawWitness
+deriving DecidableEq, Repr
+
+/-- Field completeness: the ring laws, a declared inverse operation, the
+explicit nonzero domain condition, and both inverse certificates. -/
+def FieldLaws.ok (f : FieldLaws) : Bool :=
+  f.ring.ok && !f.inv.isEmpty && !f.invNonzeroDomain.isEmpty
+  && [f.invLeftW, f.invRightW].all
+       (fun w => !w.lawName.isEmpty && !w.certificate.isEmpty)
+
 /-! ## Partial operations (design.md L0-FOUNDATION-004 8.x) -/
 
 /-- A partial operation: an explicit domain predicate plus a total function
@@ -254,7 +450,10 @@ theorem Homomorphism.complete_ext (h : Homomorphism) (sig : AlgSig) (w : String 
 
 def natCarrier : Carrier := { name := "Nat", univ := .set }
 
-def addSym : OpSym := { name := "add", arity := [natCarrier, natCarrier], result := natCarrier }
+def addSym : OpSym :=
+  { name := "add", arity := [natCarrier, natCarrier], result := natCarrier
+    totality := .totalOp, domainCond := none
+    resourceContract := some "cost:add", provenance := some "spec:004-5.2" }
 
 def monoidSig : AlgSig := { carriers := [natCarrier], ops := [addSym], rels := [] }
 
@@ -279,5 +478,184 @@ example : EquivRel.ok { name := "mod2", over := natCarrier, reflexiveW := "w1", 
 example : PartialOp.ok { name := "div", domainPred := "denom != 0", body := "quot" } = true := rfl
 
 example : QuotientStruct.ok { base := { name := "NatAdd", theory := monoidTheory, lawWitnesses := [{ lawName := "assoc", certificate := "cert-assoc" }] }, rel := { name := "mod2", over := natCarrier, reflexiveW := "w1", symmetricW := "w2", transitiveW := "w3" }, wellDefined := [("add", "cert-wd")] } = true := rfl
+
+/-! ## Signature and operation well-formedness examples (design.md 004 5.4) -/
+
+example : AlgSig.ok monoidSig = true := rfl
+
+/-- A partial operation without a domain condition fails operation
+well-formedness. -/
+def divSymPartial : OpSym :=
+  { name := "div", arity := [natCarrier, natCarrier], result := natCarrier
+    totality := .partialOp, domainCond := none
+    resourceContract := none, provenance := none }
+
+example : OpSym.ok divSymPartial = false := rfl
+
+/-- Declaring the domain repairs the operation record. -/
+example : OpSym.ok { divSymPartial with domainCond := some "denom != 0" } = true := rfl
+
+/-- The ill-formed operation makes the whole signature ill formed. -/
+example : AlgSig.ok { carriers := [natCarrier], ops := [divSymPartial], rels := [] } = false := rfl
+
+/-! ## Equality notions (design.md 004 section 9) -/
+
+/-- Distinct notions are never compatible. -/
+example : EqKind.compatible .definitional .propositional = false := rfl
+
+example : EqKind.compatible .propositional .semanticCorrespondence = false := rfl
+
+example : EqKind.compatible .definitional .equivalence = false := rfl
+
+/-- Each notion is compatible only with itself. -/
+example : EqKind.compatible .observational .observational = true := rfl
+
+example : EqKind.compatible .propositional .propositional = true := rfl
+
+/-! ## Substructure, generated and free structure examples (design.md 004 11) -/
+
+def evenSubstruct : Substruct :=
+  { name := "Even", ambient := "NatAdd", carrierSubset := "even-nats"
+    closure := [("add", "cert-even-closed")] }
+
+example : Substruct.ok evenSubstruct monoidSig = true := rfl
+
+example : Substruct.noOrphans evenSubstruct monoidSig = true := rfl
+
+/-- A substructure without closure witnesses for all operations is not
+complete. -/
+example : Substruct.ok { evenSubstruct with closure := [] } monoidSig = false := rfl
+
+def natAddGen : Generated :=
+  { name := "NatAddGen", ambient := "NatAdd", generators := ["1"]
+    closure := [("add", "cert-gen-closed")], representation := .symbolic }
+
+example : Generated.ok natAddGen monoidSig = true := rfl
+
+example : Generated.noOrphans natAddGen monoidSig = true := rfl
+
+def freeMonoidAB : FreeStruct :=
+  { name := "FreeMonoid", generators := ["a", "b"]
+    existenceW := "cert-free-exists", uniquenessW := "cert-free-unique" }
+
+example : FreeStruct.ok freeMonoidAB = true := rfl
+
+example : FreeStruct.honest freeMonoidAB = true := rfl
+
+/-- A free structure missing the uniqueness witness is not complete. -/
+example : FreeStruct.ok { freeMonoidAB with uniquenessW := "" } = false := rfl
+
+/-! ## Worked example: the integers as an additive group (design.md 004 7.4,
+16.2) -/
+
+def intCarrier : Carrier := { name := "Int", univ := .set }
+
+def intAddSym : OpSym :=
+  { name := "add", arity := [intCarrier, intCarrier], result := intCarrier
+    totality := .totalOp, domainCond := none
+    resourceContract := none, provenance := some "spec:004-16.2" }
+
+def intNegSym : OpSym :=
+  { name := "neg", arity := [intCarrier], result := intCarrier
+    totality := .totalOp, domainCond := none
+    resourceContract := none, provenance := some "spec:004-7.4" }
+
+def intAddSig : AlgSig :=
+  { carriers := [intCarrier], ops := [intAddSym, intNegSym], rels := [] }
+
+/-- (Z, add, 0, neg) as a `GroupLaws` record: the law witnesses are carried
+as certificate references (design.md 004 16.2: Z is built as equivalence
+classes of natural pairs, and its group laws are theorem certificates derived
+from that construction). -/
+def intAddGroup : GroupLaws :=
+  { monoid :=
+      { carrier := "Int", op := "add", unit := "0"
+        assocW := { lawName := "assoc", certificate := "cert-int-assoc" }
+        leftIdW := { lawName := "identity_left", certificate := "cert-int-leftid" }
+        rightIdW := { lawName := "identity_right", certificate := "cert-int-rightid" } }
+    inv := "neg"
+    invLeftW := { lawName := "inverse_left", certificate := "cert-int-invleft" }
+    invRightW := { lawName := "inverse_right", certificate := "cert-int-invright" } }
+
+example : GroupLaws.ok intAddGroup = true := rfl
+
+/-- Sample-level decision of the group laws of (Z, add, 0) on fixed integers
+(the decidable fragment of the law obligations). -/
+example : ((1 : Int) + 2) + 3 = (1 : Int) + (2 + 3) := by decide
+
+example : ((0 : Int) + 5) = 5 := by decide
+
+example : ((5 : Int) + 0) = 5 := by decide
+
+example : ((5 : Int) + (-5)) = 0 := by decide
+
+example : ((-5 : Int) + 5) = 0 := by decide
+
+def intAddTheory : AlgTheory :=
+  { sig := intAddSig
+    laws := [ { name := "assoc", over := intAddSig }
+            , { name := "identity_left", over := intAddSig }
+            , { name := "identity_right", over := intAddSig }
+            , { name := "inverse_left", over := intAddSig }
+            , { name := "inverse_right", over := intAddSig } ] }
+
+/-- The witness table of the group record, fed to `AlgStruct`: data-level
+consistency of the ladder with the structure records. -/
+def intAddStruct : AlgStruct :=
+  { name := "IntAdd", theory := intAddTheory, lawWitnesses := intAddGroup.witnesses }
+
+example : AlgStruct.ok intAddStruct = true := rfl
+
+example : AlgStruct.noOrphans intAddStruct = true := rfl
+
+/-- Worked data-level ring record: the integers with add and mul (design.md
+004 7.7; multiplication is not claimed commutative). -/
+def intRing : RingLaws :=
+  { addGroup := intAddGroup
+    mulMonoid :=
+      { carrier := "Int", op := "mul", unit := "1"
+        assocW := { lawName := "mul_assoc", certificate := "cert-int-mulassoc" }
+        leftIdW := { lawName := "mul_identity_left", certificate := "cert-int-mullid" }
+        rightIdW := { lawName := "mul_identity_right", certificate := "cert-int-mulrid" } }
+    addCommW := { lawName := "add_comm", certificate := "cert-int-addcomm" }
+    distribLeftW := { lawName := "distrib_left", certificate := "cert-int-distribl" }
+    distribRightW := { lawName := "distrib_right", certificate := "cert-int-distribr" } }
+
+example : RingLaws.ok intRing = true := rfl
+
+/-- Worked data-level field record: the rationals, whose multiplicative
+inverse is defined only away from zero, with the domain condition explicit
+(design.md 004 7.11, 12.2). -/
+def ratAddGroup : GroupLaws :=
+  { monoid :=
+      { carrier := "Rat", op := "add", unit := "0"
+        assocW := { lawName := "assoc", certificate := "cert-rat-assoc" }
+        leftIdW := { lawName := "identity_left", certificate := "cert-rat-leftid" }
+        rightIdW := { lawName := "identity_right", certificate := "cert-rat-rightid" } }
+    inv := "neg"
+    invLeftW := { lawName := "inverse_left", certificate := "cert-rat-invleft" }
+    invRightW := { lawName := "inverse_right", certificate := "cert-rat-invright" } }
+
+def ratField : FieldLaws :=
+  { ring :=
+      { addGroup := ratAddGroup
+        mulMonoid :=
+          { carrier := "Rat", op := "mul", unit := "1"
+            assocW := { lawName := "mul_assoc", certificate := "cert-rat-mulassoc" }
+            leftIdW := { lawName := "mul_identity_left", certificate := "cert-rat-mullid" }
+            rightIdW := { lawName := "mul_identity_right", certificate := "cert-rat-mulrid" } }
+        addCommW := { lawName := "add_comm", certificate := "cert-rat-addcomm" }
+        distribLeftW := { lawName := "distrib_left", certificate := "cert-rat-distribl" }
+        distribRightW := { lawName := "distrib_right", certificate := "cert-rat-distribr" } }
+    inv := "inv"
+    invNonzeroDomain := "a != 0"
+    invLeftW := { lawName := "inv_left", certificate := "cert-rat-minvleft" }
+    invRightW := { lawName := "inv_right", certificate := "cert-rat-minvright" } }
+
+example : FieldLaws.ok ratField = true := rfl
+
+/-- A field record without the explicit nonzero domain condition is not well
+formed (design.md 004 7.11: the language must represent the precondition). -/
+example : FieldLaws.ok { ratField with invNonzeroDomain := "" } = false := rfl
 
 end L0

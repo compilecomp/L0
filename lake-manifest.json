@@ -3,4 +3,4 @@
  "packages": [],
  "name": "L0",
  "lakeDir": ".lake",
- "fixedToolchain": false}
+ "fixedToolchain": true}

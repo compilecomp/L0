@@ -103,7 +103,7 @@ runtime by `annLookup` and by the examples below. -/
 theorem annLookup_after_insert_empty (a : Annotation) :
     annLookup ([] ++ [a]) a.target a.category = some a := by
   unfold annLookup
-  simp [List.find?_cons]
+  simp
 
 /-! ## Separate semantic graphs (design.md L0-FOUNDATION-003 6.x) -/
 

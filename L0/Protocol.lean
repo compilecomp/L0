@@ -1,15 +1,14 @@
 /- CEP:FILE: L0/Protocol.lean
 CEP:WHAT: The L0 protocol verification architecture (L0-FOUNDATION-031):
-  protocol state machines whose guards and updates are data, a deterministic
-  step function, trace replay and acceptance, fuel-bounded reachability with
-  replay-validated counterexamples, inductive invariant checking, finite-trace
-  temporal contracts (safety, liveness, bounded, response) with a three-valued
-  verdict, and bounded trace-inclusion refinement with conformance verdicts.
+  state machines with data guards/updates and declared refusal classes, a
+  deterministic step returning classified verdicts, trace replay and
+  acceptance, fuel-bounded reachability with replay-validated counterexamples,
+  inductive invariant checking, finite-trace temporal contracts with a
+  four-valued fairness-dependent verdict, and bounded refinement.
 CEP:WHY: design.md L0-FOUNDATION-031 requires protocols to be treated as
-  formally constrained systems of interactions over time: every transition
-  needs explicit enabling conditions, safety and liveness are reported
-  separately, bounded search is never reported as unbounded proof, and every
-  violation carries independently checkable evidence.
+  formally constrained interactions over time: explicit enabling conditions
+  per transition, invalid transitions classified rather than collapsed (§5.3),
+  liveness reported fairness-dependent, and every violation checkable.
 CEP:CLASS: CC
 CEP:STATUS: complete
 CEP:FAILURE: Total functions; every analysis returns an explicit verdict,
@@ -21,11 +20,10 @@ CEP:COST: psmStep, psmReplay, psmTraceAccept are O(transitions * trace length);
   psmFindViolation and psmCheckInvariant are O(events^fuel) worst case;
   psmAcceptedTracesUpTo and psmRefines are O(events^(fuel+1)); ptcEval is
   O(trace length).
-CEP:EVIDENCE: design.md L0-FOUNDATION-031 sections 2, 4, 5, 7, 8, 12, 15,
-  16, 22 and obligations PO-031-001..PO-031-004, PO-031-014 (PO-031-005
-  message validity and section 9 fairness kinds are outside the modeled
-  fragment; see the module and component-document Known Limitations);
-  module theorems and examples.
+CEP:EVIDENCE: design.md L0-FOUNDATION-031 sections 2, 4, 5, 7, 8, 9, 12, 15,
+  16, 22 and obligations PO-031-001..PO-031-005, PO-031-014 (message validity
+  beyond the modeled fragment remains a Known Limitation); module theorems
+  and examples.
 -/
 
 import L0.Basic
@@ -36,12 +34,26 @@ set_option maxRecDepth 4000000
 
 /-! ## Protocol state machines (design.md §2, §4, §5) -/
 
+/-- The declared refusal class of a guard (design.md §5.3): `plain` guards
+are ordinary enabling conditions; `expiry` guards encode deadline,
+retry-bound, or session-expiry conditions; `authorization` guards encode
+permission conditions. The classes are declared data, never inferred. -/
+inductive PsmGuardKind where
+  | plain
+  | expiry
+  | authorization
+deriving DecidableEq, Repr
+
 /-- A protocol transition: an event tag, a guard predicate carried as data,
-and a total state update. The guard is the transition's explicit enabling
-condition (design.md §2.2, §5); the update is its declared effect. -/
+the guard's declared refusal class, and a total state update. The guard is
+the transition's explicit enabling condition (design.md §2.2, §5); the
+refusal class says which category of condition the guard encodes, so a
+refused transition can be classified (design.md §5.3); the update is the
+declared effect. -/
 structure PsmTransition (σ : Type) where
   tag : Nat
   guard : σ → Bool
+  gkind : PsmGuardKind
   update : σ → σ
 
 /-- A protocol state machine: initial, accepting, and error states plus the
@@ -76,7 +88,7 @@ def PsmMachine.det (m : PsmMachine σ) : Prop :=
   ∀ t1 ∈ m.transitions, ∀ t2 ∈ m.transitions, t1.tag = t2.tag →
     ∀ s, t1.guard s = true → t2.guard s = true → t1.update s = t2.update s
 
-/-! ## The deterministic step function (design.md §2.2, §2.3) -/
+/-! ## The classified deterministic step function (design.md §2.2, §2.3, §5.3) -/
 
 /-- First-match step over a transition list: the first transition whose guard
 holds and whose tag matches fires; otherwise `none`. -/
@@ -85,11 +97,43 @@ def psmStepList : List (PsmTransition σ) → σ → Nat → Option σ
   | t :: ts, s, e =>
       if t.guard s && t.tag == e then some (t.update s) else psmStepList ts s e
 
-/-- The machine step: deterministic by construction (first matching
-transition); illegal, disabled, and unmodeled events all yield `none`
-(design.md §2.3). -/
-def psmStep (m : PsmMachine σ) (s : σ) (e : Nat) : Option σ :=
-  psmStepList m.transitions s e
+/-- Why a step is refused (design.md §5.3): the invalid-transition categories
+of the modeled fragment, kept distinct rather than collapsed into one failure
+value. An event no transition carries is an illegal action for any state; a
+carried transition whose guard fails is refused by its declared guard class —
+a plain guard reports a disabled transition, an expiry guard an expired
+condition, an authorization guard an unauthorized actor. -/
+inductive InvalidKind where
+  | illegalTransition
+  | guardDisabled
+  | guardExpired
+  | unauthorized
+deriving DecidableEq, Repr
+
+/-- The classified result of one protocol step: the successor state, or the
+explicit refusal class (design.md §5.3). -/
+inductive PsmStepResult (σ : Type) where
+  | step (s : σ)
+  | invalid (kind : InvalidKind)
+deriving DecidableEq, Repr
+
+/-- The refusal kind a disabled guard reports, by its declared class. -/
+def psmRefusalKind (gk : PsmGuardKind) : InvalidKind :=
+  match gk with
+  | .plain => .guardDisabled
+  | .expiry => .guardExpired
+  | .authorization => .unauthorized
+
+/-- The classified machine step: deterministic by construction (first
+matching transition); a refused step is classified instead of collapsed into
+`none` (design.md §2.3, §5.3). -/
+def psmStep (m : PsmMachine σ) (s : σ) (e : Nat) : PsmStepResult σ :=
+  match m.transitions.find? (fun t => t.tag == e && t.guard s) with
+  | some t => .step (t.update s)
+  | none =>
+    match m.transitions.find? (fun t => t.tag == e) with
+    | none => .invalid .illegalTransition
+    | some t => .invalid (psmRefusalKind t.gkind)
 
 /-- The relational view of one step: some enabled transition with tag `e`
 moves `s` to `s'`. -/
@@ -119,23 +163,23 @@ def psmIsStuck (m : PsmMachine σ) (s : σ) : Bool :=
 
 /-! ## Traces, replay, and acceptance (design.md §2, §12.3, §16) -/
 
-/-- Replay an event trace from a state: `none` marks the first disabled
-event; the result is the final state (replay checking, design.md §16.1). -/
+/-- Replay an event trace from a state: `none` marks the first refused
+step; the result is the final state (replay checking, design.md §16.1). -/
 def psmReplay (m : PsmMachine σ) (s : σ) : List Nat → Option σ
   | [] => some s
   | e :: es =>
       match psmStep m s e with
-      | none => none
-      | some s' => psmReplay m s' es
+      | .step s' => psmReplay m s' es
+      | .invalid _ => none
 
-/-- The state sequence of a run: execution stops at the first disabled
-event. -/
+/-- The state sequence of a run: execution stops at the first refused
+step. -/
 def psmRun (m : PsmMachine σ) (s : σ) : List Nat → List σ
   | [] => [s]
   | e :: es =>
       match psmStep m s e with
-      | none => [s]
-      | some s' => s :: psmRun m s' es
+      | .step s' => s :: psmRun m s' es
+      | .invalid _ => [s]
 
 /-- Trace acceptance (design.md §4.1): a trace is accepted when it replays
 from `s` without a disabled event and ends in an accepting state. -/
@@ -162,8 +206,8 @@ def psmFindViolation (m : PsmMachine σ) (events : List Nat) (bad : σ → Bool)
       else
         events.findSome? (fun e =>
           match psmStep m s e with
-          | none => none
-          | some s' => (psmFindViolation m events bad fuel s').map (fun tr => e :: tr))
+          | .invalid _ => none
+          | .step s' => (psmFindViolation m events bad fuel s').map (fun tr => e :: tr))
 
 /-- A protocol counterexample (design.md §16): the start state, the event
 trace, and the identity of the violated property. -/
@@ -239,12 +283,14 @@ structure PtcTrace (σ : Type) where
   states : List σ
   completed : Bool
 
-/-- The three-valued verdict for finite traces (design.md §8.5): satisfied,
-violated, or unknown because the outcome depends on unobserved future
-events. -/
+/-- The three-valued verdict for finite traces, extended with the honest
+limitation for liveness-shaped contracts without a declared fairness
+profile (design.md §8.5, §9.1): satisfied, violated, fairness-dependent,
+or unknown because the outcome depends on unobserved future events. -/
 inductive PtcVerdict where
   | satisfied
   | violated
+  | fairnessDependent
   | unknown
 deriving DecidableEq, Repr
 
@@ -257,12 +303,18 @@ inductive PtcKind (σ : Type) where
   | bounded : (σ → Bool) → Nat → PtcKind σ
   | response : (σ → Bool) → (σ → Bool) → PtcKind σ
 
-/-- A temporal contract: identity, temporal kind, and declared assumptions
-(the TC structure of design.md §8.1). -/
+/-- A temporal contract: identity, temporal kind, declared assumptions
+(the TC structure of design.md §8.1), and the optional fairness attachment
+(design.md §9.1): the name of the fairness profile under which a
+liveness-shaped obligation is claimed. Fairness assumptions must be attached
+to the specific transition or actor they govern; the name here references
+that declared profile. A contract without an attachment leaves liveness
+claims honest only when reported as fairness-dependent. -/
 structure PtcContract (σ : Type) where
   ident : String
   kind : PtcKind σ
   assumptions : List String
+  fairness : Option String := none
 
 /-- Response scan: every state satisfying the trigger `a` has `b` at itself
 or some later state of the trace. -/
@@ -301,9 +353,26 @@ def ptcEvalKind : PtcKind σ → PtcTrace σ → PtcVerdict
           | true => .violated
           | false => .unknown
 
-/-- Evaluate a temporal contract on a finite trace. -/
+/-- Whether a contract kind is liveness-shaped (design.md §8.3, §8.4):
+satisfaction of liveness and response contracts on an incomplete trace
+depends on unobserved future events; safety and bounded contracts are
+finitely decidable on every trace. -/
+def PtcKind.isLivenessShaped : PtcKind σ → Bool
+  | .safety _ => false
+  | .liveness _ => true
+  | .bounded _ _ => false
+  | .response _ _ => true
+
+/-- Evaluate a temporal contract on a finite trace (design.md §8.5, §9.1).
+A liveness-shaped contract whose outcome on an incomplete trace depends on
+unobserved future events is reported as fairness-dependent when no fairness
+profile is attached — the honest limitation that a proof depending on
+eventual delivery cannot certify liveness under an unrestricted model. A
+contract that declares its fairness profile reports the plain verdict. -/
 def ptcEval (c : PtcContract σ) (t : PtcTrace σ) : PtcVerdict :=
-  ptcEvalKind c.kind t
+  match ptcEvalKind c.kind t, c.kind.isLivenessShaped, c.fairness with
+  | .unknown, true, none => .fairnessDependent
+  | v, _, _ => v
 
 /-- Temporal-evaluation determinism: the verdict is a function of the trace's
 states and completion flag alone, not of how the trace was produced. -/
@@ -344,15 +413,19 @@ deriving DecidableEq, BEq, Repr
 /-- The declared retry bound for one authentication phase. -/
 def psmMaxAttempts : Nat := 3
 
-/-- An extended session state: control state plus the retry counter, as a
-protocol variable (design.md §4.2). -/
+/-- An extended session state: control state, the retry counter, and the
+actor's administrative clearance, as protocol variables (design.md §4.2).
+The clearance is a permission condition consulted only by the
+authorization-guarded administrative transition. -/
 structure PsmSessionState where
   ctrl : PsmCtrl
   attempts : Nat
+  cleared : Bool
 deriving DecidableEq, BEq, Repr
 
 /-- The initial session state. -/
-def psmSessionInitial : PsmSessionState := { ctrl := .new, attempts := 0 }
+def psmSessionInitial : PsmSessionState :=
+  { ctrl := .new, attempts := 0, cleared := false }
 
 /-- The retry invariant: the counter never exceeds the declared bound
 (design.md §7). -/
@@ -377,61 +450,95 @@ def psmEvShut : Nat := 6
 def psmEvTimeout : Nat := 7
 /-- Session event tag: fail the session. -/
 def psmEvFail : Nat := 8
+/-- Session event tag: administratively suspend an active session (guarded
+by the actor's administrative clearance). -/
+def psmEvAdminSuspend : Nat := 9
 
 /-- The event alphabet of the session protocol. -/
 def psmEventTags : List Nat :=
   [psmEvInit, psmEvAuth, psmEvGrant, psmEvReject, psmEvRetry, psmEvClose,
-   psmEvShut, psmEvTimeout, psmEvFail]
+   psmEvShut, psmEvTimeout, psmEvFail, psmEvAdminSuspend]
 
 /-- Guard: the control state must be `c`. -/
 def psmCtrlGuard (c : PsmCtrl) (s : PsmSessionState) : Bool := s.ctrl == c
 
 /-- Guard for one more authentication retry: still authenticating and the
-retry bound has not been reached. -/
+retry bound has not been reached; a bound condition, so its refusal class is
+expiry. -/
 def psmSessionRetryGuard (s : PsmSessionState) : Bool :=
   s.ctrl == .authenticating && decide (s.attempts < psmMaxAttempts)
 
+/-- Authorization guard for the administrative suspension: the session must
+be active and the actor must hold the administrative clearance; a permission
+condition, so its refusal class is unauthorized. -/
+def psmSessionAdminGuard (s : PsmSessionState) : Bool :=
+  s.ctrl == .active && s.cleared
+
 /-- The session transitions. Every transition that leaves the authentication
 phase resets the retry counter; only the retry transition increments it, and
-only under its guard. -/
+only under its guard. Each transition declares its guard's refusal class
+(design.md §5.3). -/
 def psmSessionTransitions : List (PsmTransition PsmSessionState) :=
-  [ { tag := psmEvInit, guard := psmCtrlGuard .new,
-      update := fun _ => { ctrl := .initialized, attempts := 0 } }
-  , { tag := psmEvAuth, guard := psmCtrlGuard .initialized,
-      update := fun _ => { ctrl := .authenticating, attempts := 0 } }
-  , { tag := psmEvGrant, guard := psmCtrlGuard .authenticating,
-      update := fun _ => { ctrl := .active, attempts := 0 } }
-  , { tag := psmEvReject, guard := psmCtrlGuard .authenticating,
-      update := fun _ => { ctrl := .rejected, attempts := 0 } }
-  , { tag := psmEvRetry, guard := psmSessionRetryGuard,
-      update := fun s => { ctrl := .authenticating, attempts := s.attempts + 1 } }
-  , { tag := psmEvClose, guard := psmCtrlGuard .active,
-      update := fun _ => { ctrl := .closing, attempts := 0 } }
-  , { tag := psmEvShut, guard := psmCtrlGuard .closing,
-      update := fun _ => { ctrl := .closed, attempts := 0 } }
-  , { tag := psmEvTimeout, guard := psmCtrlGuard .active,
-      update := fun _ => { ctrl := .expired, attempts := 0 } }
-  , { tag := psmEvFail, guard := psmCtrlGuard .active,
-      update := fun _ => { ctrl := .failed, attempts := 0 } } ]
+  [ { tag := psmEvInit, guard := psmCtrlGuard .new, gkind := .plain,
+      update := fun s => { s with ctrl := .initialized, attempts := 0 } }
+  , { tag := psmEvAuth, guard := psmCtrlGuard .initialized, gkind := .plain,
+      update := fun s => { s with ctrl := .authenticating, attempts := 0 } }
+  , { tag := psmEvGrant, guard := psmCtrlGuard .authenticating, gkind := .plain,
+      update := fun s => { s with ctrl := .active, attempts := 0 } }
+  , { tag := psmEvReject, guard := psmCtrlGuard .authenticating, gkind := .plain,
+      update := fun s => { s with ctrl := .rejected, attempts := 0 } }
+  , { tag := psmEvRetry, guard := psmSessionRetryGuard, gkind := .expiry,
+      update := fun s => { s with ctrl := .authenticating, attempts := s.attempts + 1 } }
+  , { tag := psmEvClose, guard := psmCtrlGuard .active, gkind := .plain,
+      update := fun s => { s with ctrl := .closing, attempts := 0 } }
+  , { tag := psmEvShut, guard := psmCtrlGuard .closing, gkind := .plain,
+      update := fun s => { s with ctrl := .closed, attempts := 0 } }
+  , { tag := psmEvTimeout, guard := psmCtrlGuard .active, gkind := .plain,
+      update := fun s => { s with ctrl := .expired, attempts := 0 } }
+  , { tag := psmEvFail, guard := psmCtrlGuard .active, gkind := .plain,
+      update := fun s => { s with ctrl := .failed, attempts := 0 } }
+  , { tag := psmEvAdminSuspend, guard := psmSessionAdminGuard, gkind := .authorization,
+      update := fun s => { s with ctrl := .closing, attempts := 0 } } ]
 
 /-- The session protocol machine: accepting states are the graceful outcomes
 (closed, rejected); error states are expiry and failure; distinct terminal
 outcomes are not collapsed (design.md §4.1). -/
 def psmSessionMachine : PsmMachine PsmSessionState :=
   { initial := [psmSessionInitial]
-    accepting := [{ ctrl := .closed, attempts := 0 }, { ctrl := .rejected, attempts := 0 }]
-    error := [{ ctrl := .expired, attempts := 0 }, { ctrl := .failed, attempts := 0 }]
+    accepting := [{ ctrl := .closed, attempts := 0, cleared := false },
+                  { ctrl := .rejected, attempts := 0, cleared := false }]
+    error := [{ ctrl := .expired, attempts := 0, cleared := false },
+              { ctrl := .failed, attempts := 0, cleared := false }]
     transitions := psmSessionTransitions }
 
 example : psmSessionMachine.wf = true := by decide
 
 example : psmStep psmSessionMachine psmSessionInitial psmEvInit
-    = some { ctrl := .initialized, attempts := 0 } := by decide
+    = .step { ctrl := .initialized, attempts := 0, cleared := false } := by decide
 
-example : psmStep psmSessionMachine { ctrl := .active, attempts := 2 } psmEvGrant
-    = none := by decide
+example : psmStep psmSessionMachine { ctrl := .active, attempts := 2, cleared := false }
+    psmEvGrant = .invalid .guardDisabled := by decide
 
-example : psmIsStuck psmSessionMachine { ctrl := .closed, attempts := 0 } = true := by
+example : psmIsStuck psmSessionMachine
+    { ctrl := .closed, attempts := 0, cleared := false } = true := by
+  decide
+
+/-- A refused step is classified, not collapsed (design.md §5.3): an event
+no transition carries is an illegal transition; a carried transition whose
+plain guard fails reports a disabled transition; the retry-bound guard
+reports an expired condition; the administrative authorization guard reports
+an unauthorized actor. The authorized administrative actor steps through. -/
+example :
+    psmStep psmSessionMachine psmSessionInitial 99 = .invalid .illegalTransition
+      ∧ psmStep psmSessionMachine { ctrl := .active, attempts := 2, cleared := false }
+          psmEvInit = .invalid .guardDisabled
+      ∧ psmStep psmSessionMachine
+          { ctrl := .authenticating, attempts := psmMaxAttempts, cleared := false }
+          psmEvRetry = .invalid .guardExpired
+      ∧ psmStep psmSessionMachine { ctrl := .active, attempts := 0, cleared := false }
+          psmEvAdminSuspend = .invalid .unauthorized
+      ∧ psmStep psmSessionMachine { ctrl := .active, attempts := 0, cleared := true }
+          psmEvAdminSuspend = .step { ctrl := .closing, attempts := 0, cleared := true } := by
   decide
 
 /-- Every session transition preserves the retry bound invariant. -/
@@ -440,9 +547,10 @@ theorem psmSession_inv_preserved : ∀ t ∈ psmSessionTransitions,
     psmSessionInv (t.update s) = true := by
   intro t ht s hinv hg
   simp [psmSessionTransitions] at ht
-  rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals
-    simp [psmSessionInv, psmMaxAttempts, psmCtrlGuard, psmSessionRetryGuard] at hinv hg ⊢
+    simp [psmSessionInv, psmMaxAttempts, psmCtrlGuard, psmSessionRetryGuard,
+      psmSessionAdminGuard] at hinv hg ⊢
   all_goals
     try obtain ⟨_, hlt⟩ := hg
   all_goals
@@ -501,12 +609,33 @@ example : ptcEval ptcSessionClosed
         [psmEvInit, psmEvAuth, psmEvGrant, psmEvClose, psmEvShut], completed := true }
     = .satisfied := by decide
 
-/-- A truncated run leaves liveness unknown: the outcome depends on future
-events (design.md §8.5). -/
+/-- A truncated run without a declared fairness profile is reported as
+fairness-dependent, not as an unconditional guarantee (design.md §8.5,
+§9.1): the outcome depends on future events and on the undeclared fairness
+of the scheduler. -/
 example : ptcEval ptcSessionClosed
     { states := psmRun psmSessionMachine psmSessionInitial [psmEvInit, psmEvAuth],
       completed := false }
-    = .unknown := by decide
+    = .fairnessDependent := by decide
+
+/-- The same liveness contract with an explicit fairness attachment
+(design.md §9.1): the dependence is disclosed through the declared profile,
+so the evaluation reports the plain unknown for the truncated run instead of
+the fairness-dependent flag. -/
+def ptcSessionClosedFair : PtcContract PsmSessionState :=
+  { ident := "eventually-closed-under-fairness"
+    kind := .liveness (fun s => s.ctrl == .closed)
+    assumptions := ["session completes"]
+    fairness := some "session-scheduler-fairness" }
+
+example : ptcEval ptcSessionClosedFair
+    { states := psmRun psmSessionMachine psmSessionInitial [psmEvInit, psmEvAuth],
+      completed := false }
+    = .unknown
+    ∧ ptcEval ptcSessionClosedFair
+        { states := psmRun psmSessionMachine psmSessionInitial
+            [psmEvInit, psmEvAuth, psmEvGrant, psmEvClose, psmEvShut], completed := true }
+      = .satisfied := by decide
 
 /-- A bounded contract is violated once enough steps are observed without
 the outcome (design.md §8.4). -/
@@ -628,8 +757,10 @@ def psmSessionNoRetry : PsmMachine PsmSessionState :=
 /-- The abstract session specification: every terminal outcome is accepting. -/
 def psmSessionAbstractMachine : PsmMachine PsmSessionState :=
   { psmSessionMachine with
-      accepting := [{ ctrl := .closed, attempts := 0 }, { ctrl := .rejected, attempts := 0 },
-        { ctrl := .expired, attempts := 0 }, { ctrl := .failed, attempts := 0 }]
+      accepting := [{ ctrl := .closed, attempts := 0, cleared := false },
+        { ctrl := .rejected, attempts := 0, cleared := false },
+        { ctrl := .expired, attempts := 0, cleared := false },
+        { ctrl := .failed, attempts := 0, cleared := false }]
       error := [] }
 
 example : psmRefines psmSessionNoRetry psmSessionMachine psmEventTags 4
