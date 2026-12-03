@@ -83,7 +83,7 @@ Depends on (exact items from `L0/Basic.lean`):
 Depended on by (consumers and the exact signatures they call):
 
 * `L0.Kernel` certified-profile check (design.md 6.2 "a certified build cannot depend on experimental axioms"): `Axiom.certifiedDepsOk (e : Env) (root : String) : Bool` and `Axiom.hasExperimentalDep (e : Env) (root : String) : Bool` for the L0-W007 emission path.
-* `L0.Env` declaration audits: `Axiom.unusedAxioms (e : Env) : List String` for L0-W003 and `Axiom.undocumentedAssumptions (e : Env) : List String` for L0-W002.
+* `L0.Env` declaration audits: the environment module carries its own `Env.axiomChecks` over the `AxiomMeta` fields defined here; the audits `Axiom.unusedAxioms` and `Axiom.undocumentedAssumptions` are exercised by `L0.Kernel` and `L0.Tests`.
 * `L0.Axiom.validateMeta (m : AxiomMeta) : List Diagnostic` is the metadata gate called by any module that registers an axiom declaration (design.md 6.1).
 * `L0.Axiom.auditReport (e : Env) (root : String) : String` is the reporting entry point for a per-theorem audit command.
 

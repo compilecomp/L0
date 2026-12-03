@@ -20,7 +20,7 @@ example : Deriv .constructive [] [("h", .var "P")] (.var "P")
 
 ## Algorithm
 
-No algorithm. Each example is closed by `rfl`, so the Lean kernel evaluates both sides at elaboration time.
+No runtime algorithm: each example is a closed equation checked by `rfl`, so the Lean kernel evaluates both sides at elaboration time; the cost is the kernel's reduction of each closed term, O(term size) per example, with no input-dependent work.
 
 ## Invariants
 

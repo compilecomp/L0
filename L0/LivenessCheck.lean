@@ -203,6 +203,7 @@ inductive LivResult where
   | provenStarvationFree
   | provenLockFree
   | provenWaitFree
+  | provenObstructionFree
   | provenBoundedProgress
   | provenAlmostSureTermination
   | conditionalProof
@@ -244,6 +245,9 @@ def livClassifyLivenessCert (p : LivConfig → Bool) (c : LivenessCert) :
     | .safety => .provenLiveness
     | .liveness => .provenLiveness
     | .boundedLiveness _ => .provenBoundedProgress
+    | .next => .provenBoundedProgress
+    | .until _ => .provenLiveness
+    | .release _ => .provenLiveness
 
 /-- Classify a counterexample (spec §17): a checked livelock witness
 establishes nontermination; a checked fairness-violation witness

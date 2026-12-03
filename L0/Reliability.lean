@@ -285,8 +285,11 @@ structure RelMetricPair where
   denominator : Nat
 deriving DecidableEq, Repr
 
-/-- MTBF as an exact pair: up-time steps over observed failures (Section 13.3). -/
-def relMTBF (a : RelAccounting) : RelMetricPair :=
+/-- MTTF as an exact pair: up-time steps over observed failures; the mean
+operating time per failure (Section 13.3). MTBF, which additionally
+averages repair time, is recovered as MTTF + MTTR under the same
+accounting. -/
+def relMTTF (a : RelAccounting) : RelMetricPair :=
   { numerator := a.totalSteps - a.downtimeSteps, denominator := a.failuresObserved }
 
 /-- MTTR as an exact pair: downtime steps over repair steps (Section 13.4). -/
@@ -363,6 +366,7 @@ deriving DecidableEq, Repr
 status table, kept distinct rather than collapsed into one value. -/
 inductive RelVerdict where
   | provenResilient
+  | recoveryFailure
   | conditional
   | bounded
   | unknown
@@ -381,7 +385,8 @@ bounded evidence yields at most a bounded verdict; incomplete evidence
 yields conditional; no evidence yields unknown — a system is not proven
 reliable merely because it has not failed. -/
 def relCheckClaim (ev : RelEvidence) (cl : RelClaim) : RelVerdict :=
-  if relClaimSupported ev cl = true then
+  if ev.recoveriesAttempted > ev.recoveriesSucceeded then .recoveryFailure
+  else if relClaimSupported ev cl = true then
     if ev.boundedScope = true then .bounded else .provenResilient
   else
     if ev.disturbancesSurvived = 0 && ev.recoveriesAttempted = 0 then .unknown
@@ -400,8 +405,10 @@ theorem relCheckClaimSound (ev : RelEvidence) (cl : RelClaim)
       exact ⟨hs.1.1.1, hs.1.1.2⟩
   | false =>
       unfold relCheckClaim at h
-      rw [hs] at h
-      simp at h
-      split at h <;> exact absurd h (by simp)
+      by_cases hr : ev.recoveriesAttempted > ev.recoveriesSucceeded
+      · rw [if_pos hr] at h
+        exact RelVerdict.noConfusion h
+      · rw [if_neg hr, hs, if_neg (of_decide_eq_false (by decide))] at h
+        split at h <;> exact absurd h (by simp)
 
 end L0

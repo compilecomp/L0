@@ -63,8 +63,8 @@ Depends on:
 Depended on by:
 
 - `L0.Kernel`: certificate checking verifies each step conclusion with `TypeCheck.typeOfTerm : Env → Ctx → Term → Option Ty` and each proposition judgment with `TypeCheck.typeOfProp : Env → Ctx → LogicId → Term → Option Ty`.
-- `L0.Rules` consumers: rule side conditions check well-typedness of premises and conclusions with `TypeCheck.eqWellTyped : Env → Ctx → Term → Term → Option Ty` and extract the system of a proposition type with `TypeCheck.propLogic : Ty → Option LogicId`.
-- The declaration pipeline: environment construction validates declared types with `TypeCheck.checkTy : Ty → Bool` and `TypeCheck.checkSort : Ctx → Srt → Bool` before `Env.insert`.
+- `L0.TypeCheck` itself: `TypeCheck.eqWellTyped` and `TypeCheck.propLogic` support the typed-equality example proofs and system extraction inside the module; no sibling module currently imports `L0.TypeCheck` beyond the root import chain.
+- `L0.Kernel`: certificate checking calls `TypeCheck.checkTy : Ty → Bool` and `TypeCheck.checkSort : Ctx → Srt → Bool` (validation of declared sorts stays in this module).
 
 ## Known Limitations
 

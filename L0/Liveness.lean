@@ -233,6 +233,7 @@ structure FairProfile where
   enabledness : String
   schedulerAssumptions : List String
   environmentalAssumptions : List (String × Bool)
+  evidence : String
   exemptions : List String
   quantitativeBound : Option Nat
 deriving DecidableEq, Repr
@@ -478,28 +479,54 @@ def livDetectLivelock (step : LivConfig → LivConfig → Bool)
 /-! ## Temporal obligations (spec §7.2, §7.3) -/
 
 /-- Temporal obligations over finite traces (spec §7.2, §7.3): safety
-demands the predicate always; liveness demands it eventually; bounded
-liveness demands it within a step bound. Safety and liveness are verified
-separately and are not interchangeable. -/
+demands the predicate always (G); liveness demands it eventually (F);
+bounded liveness demands it within a step bound; next demands it at the
+next configuration (X); until demands the second predicate eventually
+with the first predicate at every configuration before it (U); release
+demands the second predicate up to and including its first occurrence
+(R). Safety and liveness are verified separately and are not
+interchangeable. -/
 inductive LivObligation where
   | safety
   | liveness
   | boundedLiveness (bound : Nat)
+  | next
+  | until (q : Bool)
+  | release (q : Bool)
 deriving DecidableEq, Repr
 
 /-- Evaluate a temporal obligation over a finite trace (spec §7.2, §7.3,
 §13.5): safety requires the predicate at every configuration of the
 trace; liveness requires it at some configuration; bounded liveness
-requires it within the bound. A liveness obligation that fails on a
-finite trace is only a bounded failure — the result never reports the
-absence of a violation within a bound as an unbounded guarantee (invariant
-028-I5). -/
+requires it within the bound; next requires it at the configuration
+after the start; until requires the parameter flag (the second predicate)
+at some configuration with the first predicate at every configuration
+before it; release requires the first predicate at every configuration
+up to and including the first configuration where the flag holds. A
+liveness obligation that fails on a finite trace is only a bounded
+failure — the result never reports the absence of a violation within a
+bound as an unbounded guarantee (invariant 028-I5). -/
 def livEvalObligation (p : LivConfig → Bool) (t : LivTrace) :
     LivObligation → Bool
   | .safety => (t.start :: t.steps.map (fun s => s.dst)).all p
   | .liveness => (t.start :: t.steps.map (fun s => s.dst)).any p
   | .boundedLiveness k =>
       p t.start || (t.steps.take k).any (fun s => p s.dst)
+  | .next => match t.steps with
+    | [] => false
+    | s :: _ => p s.dst
+  | .until qflag =>
+      let rec untilFrom (cs : List LivConfig) : Bool :=
+        match cs with
+        | [] => qflag
+        | c :: rest => qflag || (p c && untilFrom rest)
+      untilFrom (t.start :: t.steps.map (fun s => s.dst))
+  | .release qflag =>
+      let rec releaseFrom (cs : List LivConfig) : Bool :=
+        match cs with
+        | [] => true
+        | c :: rest => qflag || (p c && releaseFrom rest)
+      releaseFrom (t.start :: t.steps.map (fun s => s.dst))
 
 
 end L0

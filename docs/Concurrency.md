@@ -51,7 +51,7 @@ Happens-before is the transitive closure of program order plus synchronizes-with
 2. Happens-before composes over the representative message-passing execution (example-checked: e0 to e2 and e3).
 3. Under the sequential profile the ordering check preserves program order on every log (`concOrdered_sequential_po`).
 4. A synchronized (message-passing) execution is race-free under every profile (`concLogMsg_raceFree`).
-5. The memory model is material: the flag-publication log is race-free under acquire-release and carries both data races under relaxed (`concLogFlag_profiles`).
+5. The memory model is material: the flag-publication log is race-free under acquire-release and carries its one data race under relaxed; two atomic accesses alone do not conflict, so the atomic pair is not a race (`concLogFlag_profiles`).
 6. Race analysis is deterministic (`concAnalyze_det`) and the scheduler is deterministic (`schedStep_det`).
 7. The scheduler picks the least ready agent and appends events with the next sequence number, keeping the log well-formed (example-checked).
 
@@ -64,3 +64,4 @@ Depends on: L0.Basic. Depended on by: root module.
 - Happens-before is computed by bounded repeated composition (log-length rounds) rather than a memoized fixpoint; the stated cost is the honest non-memoized bound.
 - The model checks finite shared event logs; unbounded concurrent executions are represented by their finite logs.
 - Atomicity is modeled at the event level (plain versus atomic kinds); intra-instruction reordering profiles beyond release/acquire synchronization are not modeled at 0.1.
+- The verdict layer implements the two core verdicts of spec 19 (proven race-free, data race confirmed); the remaining status-table distinctions (potential versus definite races, memory-model consistency, atomicity, linearizability, and the other verification statuses) are not modeled, and modification order, coherence, and relation consistency (spec 4.5-4.7, invariant 029-I3) and lifetime races (spec 9, invariant 029-I7) are future work.

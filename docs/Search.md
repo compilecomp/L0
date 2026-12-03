@@ -38,7 +38,7 @@ collectCheck validates a declaration in O(declaration); collectStep consumes one
 
 ## Integration Points
 
-Depends on: L0.Basic, L0.Diag, L0.Env. Depended on by: L0.Report, L0.Generate, root module.
+Depends on: L0.Basic, L0.Diag. Depended on by: L0.Report, L0.Generate, root module.
 
 ## Known Limitations
 

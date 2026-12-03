@@ -34,3 +34,6 @@ Depends on: L0.Basic. Depended on by: root module.
 - Refinement and trace enumeration are fuel-bounded; a bounded `refinesBounded` verdict is never an unbounded conformance claim.
 - Liveness and response contracts are evaluated on finite traces; they are violated only on completed traces and otherwise report `unknown`.
 - The reference session protocol is one instantiation; the general layer is parameterized over state types.
+- Messages are bare event tags; PO-031-005 message validity and the spec 6 message model are outside the modeled fragment (as recorded in the module's CEP:EVIDENCE field).
+- Fairness kinds attached to transitions and actors (spec 9) are not modeled; `PtcContract.assumptions` is unchecked data.
+- The verdict layers implement the core outcomes of the spec 22 status table (bounded proofs, confirmed violations with traces, unknown, invalid model); the remaining statuses (conditional proof, resource exhausted, unsupported, dependency invalid, and the per-property proven statuses) are future work.

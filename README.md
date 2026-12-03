@@ -40,6 +40,7 @@ Exit codes follow standards.md 50.1: 0 success, 1 failed expectations or rejecte
 | Module | Content | design.md |
 | --- | --- | --- |
 | `L0/Basic.lean` | Shared foundation: identifiers, sorts, types, terms, contexts, logical systems, certificates, rule registry, derivability calculus, diagnostics, statuses, axiom metadata, declarations, environments | 2-10 |
+| `L0/Smoke.lean` | The scaffold smoke-test module: closed examples over the shared surface, compile-checked on every build | 13 |
 | `L0/TypeCheck.lean` | Deterministic type formation and term/proposition typing; typed equality | 3.3, 3.4 |
 | `L0/Rules.lean` | Registered inference-rule application, premise-derivability predicate, and the proven local soundness theorem `Rules.apply_sound` | 4, 8.4 |
 | `L0/Cert.lean` | Certificate structural validation and the sorry mechanism | 5, 7.3 |
@@ -52,7 +53,7 @@ Exit codes follow standards.md 50.1: 0 success, 1 failed expectations or rejecte
 | `L0/Stdlib.lean` | Standard-library trust classification (five classes, no sixth) and module identity | 11 |
 | `L0/Tests.lean` | The five regression suites of design.md 13 plus adversarial certificates and the INV-01..INV-12 checks | 12, 13 |
 
-### Specification chain (L0-FOUNDATION-002..026)
+### Specification chain (L0-FOUNDATION-002..034)
 
 | Module | Content | design.md |
 | --- | --- | --- |
@@ -114,6 +115,8 @@ doc standard.md      documentation style guide (input document)
 lean-toolchain       pinned Lean toolchain
 lakefile.lean        package definition (library L0, executable l0)
 L0/                  Lean modules (one component each)
+L0.lean              root module: imports every component
+Main.lean            the l0 executable entry
 docs/                component documents per doc standard.md
 .github/workflows/   CI: build, self-test, documentation-sync, lint greps
 ```

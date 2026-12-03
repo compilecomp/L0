@@ -404,8 +404,8 @@ Depended on by: every other module of the tree. Exact items consumed:
 - `L0.Env`: `Env`, `Decl`, `Dep`, `DepKind`, `DeclKind`, `ProofStatus`, `Diagnostic`, `DiagCode`, `Env.lookup`, `Env.insert`.
 - `L0.Parser`: `Term`, `TermList`, `Ty`, `Srt`, `Lit`, `LogicId`, `Cert`, `Step`, `SorryInfo`, `Subst`, `Decl`, `Dep`, `DeclKind`, `AxiomMeta`, `ProofStatus`, `Diagnostic`, and `Name.isReserved`.
 - `L0.Kernel`: the certificate and declaration types (`Cert`, `Step`, `Subst`, `Env`, `Ctx`, `LCtx`, `Term`, `Ty`, `LogicId`, `Profile`, `ProofStatus`, `DeclKind`, `DepKind`, `DiagCode`, `Diagnostic`, `RuleId`, `ruleOf`).
-- `L0.Soundness` (designated consumer; no module file exists at 0.1): `Deriv` is the semantics that the soundness theorem must establish; the evidence header of `L0/Kernel.lean` cites `Kernel.Check_sound` in `L0.Soundness`.
-- `L0.Tests` (designated consumer; no module file exists at 0.1): test coverage at 0.1 consists of the module-level `example` proofs of each module and the scaffold `L0/Smoke.lean`.
+- `L0.Soundness`: the soundness module proves `Rules.apply_sound` at the rule level and the kernel determinism theorems over `Deriv` and the kernel decision; `Deriv` is the reference semantics of kernel acceptance.
+- `L0.Tests` and `L0.Smoke`: the regression suites and the scaffold module exercise the surface with compile-checked `example` proofs.
 - The root module `L0.lean` imports the whole tree; `Main.lean` imports the root.
 
 Cross-module signatures for the three most load-bearing items:

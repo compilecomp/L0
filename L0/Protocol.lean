@@ -21,9 +21,11 @@ CEP:COST: psmStep, psmReplay, psmTraceAccept are O(transitions * trace length);
   psmFindViolation and psmCheckInvariant are O(events^fuel) worst case;
   psmAcceptedTracesUpTo and psmRefines are O(events^(fuel+1)); ptcEval is
   O(trace length).
-CEP:EVIDENCE: design.md L0-FOUNDATION-031 sections 2, 4, 5, 7, 8, 9, 12, 15,
-  16, 22 and obligations PO-031-001..PO-031-006, PO-031-014; module theorems
-  and examples.
+CEP:EVIDENCE: design.md L0-FOUNDATION-031 sections 2, 4, 5, 7, 8, 12, 15,
+  16, 22 and obligations PO-031-001..PO-031-004, PO-031-014 (PO-031-005
+  message validity and section 9 fairness kinds are outside the modeled
+  fragment; see the module and component-document Known Limitations);
+  module theorems and examples.
 -/
 
 import L0.Basic

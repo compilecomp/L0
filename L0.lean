@@ -22,6 +22,7 @@ import L0.Rules
 import L0.Kernel
 import L0.Stdlib
 import L0.Tests
+import L0.Smoke
 import L0.Soundness
 import L0.HigherOrder
 import L0.Search

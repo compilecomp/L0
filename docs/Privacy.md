@@ -23,8 +23,8 @@ The privacy governance layer (design.md L0-FOUNDATION-033): data subjects and pe
 
 ## Invariants
 
-1. Expired consent is always rejected at the window level (`privConsentWindow_expired`) and at the record level (`privConsent_expired_rejected`); withdrawn consent is always rejected (`privConsent_withdrawn_rejected`).
-2. An operation carrying no purpose reference is denied (`privAuthorize_noPurpose`).
+1. Expired consent is always rejected at the window level (`privConsentWindow_expired`) and at the record level (`privConsent_expired_rejected`); withdrawn consent is always rejected (`privConsent_withdrawn_rejected`); non-consent legal bases are represented distinctly (`PrivLegalBasis`) and consent-path processing is authorized only through a valid consent record.
+2. An operation carrying no purpose reference is denied (`privAuthorize_noPurpose`); a consent-basis operation without a valid covering consent is denied.
 3. The authorization decision is a deterministic total function of the store and operation (`privAuthorize_deterministic`); request verification is deterministic (`privRequestVerified_deterministic`).
 4. Erasure removes the object from the governed store (example-checked on the sample store).
 5. The governing rule: information is not collected, processed, retained, derived, disclosed, or reused outside its authorized scope - enforced as the conjunction checked by `privAuthorize` and the contract check `privCheckContract` (example-checked on the sample store: the compatible service purpose passes and the incompatible marketing purpose is denied).
@@ -38,3 +38,5 @@ Depends on: L0.Basic. Depended on by: root module.
 - Retention is enforced against the store clock; no asynchronous deletion jobs or downstream-copy propagation are executed, they are tracked as obligations.
 - Re-identification risk is classified relative to the declared threat model; no statistical quantification is performed.
 - Legal frameworks are referenced as string fields; jurisdiction-specific rule sets are not encoded.
+- Non-consent legal bases (contract necessity, legal obligation, vital interests, public task, legitimate interests) are represented as data (spec 7.6); their ground-specific side conditions are not modeled, and the authorization decision only realizes the consent path end to end.
+- Data minimization (spec 6, PO-033-006), differential and statistical privacy (spec 12, PO-033-015), automated decision-making and profiling (spec 13, PO-033-016), distributed privacy preservation (spec 16, PO-033-017), privacy refinement (spec 18.3), and the full spec 20.4 status table are not modeled at 0.1.

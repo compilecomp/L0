@@ -140,8 +140,8 @@ Depended on by:
   ```
 
   `Kernel.effectiveSubst` produces the `σ` argument: the certificate's substitution clauses for most rules, the assumption reference record for `assumption`, and the binder record recovered from the declared conclusion for `allI`. `Kernel.premisesAvailable` resolves premise identifiers before `premPairs` is built: for `assumption` the identifiers reference the step's own assumption context; otherwise they reference earlier validated steps. `Kernel.checkStep` also evaluates `Rules.systemOk r π.logic` before the application and accepts the step only when the reconstructed conclusion equals the declared conclusion.
-- `L0.Soundness` (designated consumer; no module file exists at 0.1): `Rules.apply_sound` and `Rules.PremDerived` are the lifting targets for the kernel-level soundness theorem cited as `Kernel.Check_sound` in the evidence header of `L0/Kernel.lean`.
-- `L0.Tests` (designated consumer; no module file exists at 0.1): every rule is exercised by the compile-checked `example` proofs at the end of `L0/Rules.lean` and by `L0/Smoke.lean`; a dedicated test module would consume the same surface.
+- `L0.Soundness`: `Rules.apply_sound` and `Rules.PremDerived` are the lifting targets for the environment-relative soundness theorems `Soundness.apply_sound_env` and the kernel determinism theorems in `L0/Soundness.lean`.
+- `L0.Tests` and `L0.Smoke`: every rule is exercised by the compile-checked `example` proofs at the end of `L0/Rules.lean`, the regression suites, and the scaffold module.
 
 ## Known Limitations
 

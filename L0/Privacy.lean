@@ -216,14 +216,27 @@ def privRecipientAuthorized (recipients : List PrivRecipient) (rid : String)
   | none => false
   | some r => r.authorizedPurposes.contains purposeId
 
-/-- A governed operation (design.md 5.1): actor, target object, action, the
-declared purpose (`none` is an unspecified purpose, design.md 5.4), and the
-recipient of the result. -/
+/-- Legal bases (design.md 7.6, invariant 27.9, PO-033-008): consent is one
+legal basis among several; the bases remain distinct and an operation
+must declare which one authorizes it. -/
+inductive PrivLegalBasis where
+  | consent
+  | contractNecessity
+  | legalObligation
+  | vitalInterests
+  | publicTask
+  | legitimateInterests
+deriving DecidableEq, Repr
+
+/-- A governed operation (design.md 5.1, 8.1): actor, target object,
+action, the declared legal basis, the declared purpose (`none` is an
+unspecified purpose, design.md 5.4), and the recipient of the result. -/
 structure PrivOperation where
   ident : String
   actor : String
   dataId : String
   action : PrivOpKind
+  basis : PrivLegalBasis
   purpose : Option PrivPurpose
   recipient : String
 deriving DecidableEq, Repr
@@ -304,6 +317,8 @@ def privAuthorize (st : PrivStore) (op : PrivOperation) : PrivAuthVerdict :=
     | some o =>
       if !privPurposeCompatible p op.action o.collectedFor then
         .deniedPurposeIncompatible
+      else if op.basis != .consent then
+        .deniedConsent
       else if !(st.consents.any (fun c =>
           c.subject == o.subject && c.covers p.ident o.classOf op.recipient
             && c.validAt st.clock)) then
@@ -532,7 +547,7 @@ def privSampleMarketingPurpose : PrivPurpose :=
 /-- A governed processing operation within the authorized privacy scope. -/
 def privSampleOp : PrivOperation :=
   { ident := "op1", actor := "svc-actor", dataId := "d0", action := .process,
-    purpose := some privSamplePurpose, recipient := "partner" }
+    basis := .consent, purpose := some privSamplePurpose, recipient := "partner" }
 
 /-- The governing rule in action (design.md 28): an operation within its
 authorized scope is allowed, while an incompatible secondary purpose, an

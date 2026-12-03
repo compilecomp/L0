@@ -112,8 +112,8 @@ Depends on: `L0.Basic`. Exact items used: `Term`, `TermList`, `Ty`, `Srt`, `Lit`
 
 Depended on by:
 
-- `L0.lean`: the root module imports `L0.Parser` as part of the tree; `Main.lean` imports the root. At 0.1 `Main.main` prints the root marker and reads no input; the intended CLI pipeline `parse`, then `Env.build`, then the kernel check, is not wired into the executable yet.
-- `L0.Tests` (designated consumer; no module file exists at 0.1): the fixtures are exercised by the compile-checked `example` proofs at the end of `L0/Parser.lean`, which assert the parse results of all three fixtures.
+- `L0.lean` imports `L0.Parser` as part of the tree; `Main.lean` imports the root and wires the CLI pipeline: `Parser.parse`, then `Env.build`, then the audits and the kernel check under the requested profile (`--check`).
+- `L0.Tests` and `L0.Main`: the regression suites parse the same fixtures and assert their results; the executable's `--check` pipeline parses user-supplied source files.
 
 Cross-module signatures:
 

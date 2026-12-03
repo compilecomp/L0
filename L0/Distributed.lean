@@ -290,16 +290,18 @@ def fifoCheck (log : List DistEvent) : Bool :=
     (a.kind != .deliver) || (b.kind != .deliver) || (a.chan != b.chan) ||
     (a.evId >= b.evId) || (a.seq < b.seq)))
 
-/-- Causal delivery check (Sections 5.3, 5.6): a delivered message is
-delivered at a node only after every message whose send strictly causally
-precedes its own send (by vector-clock comparison of the send events) has
-been delivered at that node. -/
+/-- Causal delivery check (Sections 5.3, 5.6): every message whose send
+strictly causally precedes this delivery's send and whose own delivery is
+also observed at this node is delivered there first. Channels are
+point-to-point, so a causally-preceding message sent to a different node is
+not observable at this node and does not block it; what the check forbids
+is observing the effect before its observed cause (spec 7.3). -/
 def causalDeliveryCheck (log : List DistEvent) : Bool :=
   log.all (fun e =>
     (e.kind != .deliver) || log.all (fun s =>
       (s.kind != .send) || (s.msg == e.msg) || !(vcCausalBefore s.clock e.clock) ||
-      log.any (fun d =>
-        (d.kind == .deliver) && (d.msg == s.msg) && (d.node == e.node) &&
+      log.all (fun d =>
+        (d.kind != .deliver) || (d.msg != s.msg) || (d.node != e.node) ||
         (d.evId < e.evId))))
 
 /-- A well-ordered two-message history on one channel: sends in sequence
@@ -414,15 +416,16 @@ def replicasConverged (versions : List Nat) : Bool :=
   versions.all (fun v => v == versions.headD 0)
 
 /-- Eventual consistency on a finite history (Section 7.4): if every sent
-message has been delivered to every node (updates stopped and
-communication succeeded within the log), the replica version counters
-must have converged. -/
+message has been delivered to its destination and no message remains in
+flight (updates stopped and communication succeeded within the log), the
+replica version counters must have converged. Delivery is to the message's
+destination, not to every node. -/
 def eventualCheck (log : List DistEvent) (nodes : List Nat)
     (replicaVersions : List Nat) : Bool :=
   let allDelivered :=
-    log.all (fun e => (e.kind != .send) || nodes.all (fun n =>
-      log.any (fun d => (d.kind == .deliver) && (d.msg == e.msg) && (d.node == n))))
-  !allDelivered || replicasConverged replicaVersions
+    log.all (fun e => (e.kind != .send) ||
+      log.any (fun d => (d.kind == .deliver) && (d.msg == e.msg)))
+  nodes.isEmpty || (!allDelivered || replicasConverged replicaVersions)
 
 /-- The registry entry of a consistency profile (Section 7.8): a
 consistency claim names its model, its history model, and its ordering,

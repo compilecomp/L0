@@ -189,11 +189,12 @@ def concOrdered (log : ConcLog) (p : ConcModelProfile) (i j : Nat) : Bool :=
 
 /-! ## Data races and race verification (029-I5) -/
 
-/-- Conflict: same location with at least one write (plain or atomic). -/
+/-- Conflict: same location with at least one write (spec 8.1, 8.3): a
+plain write conflicts with any access to the same location; two atomic
+accesses alone do not conflict (spec 8.1, at least one non-atomic). -/
 def concConflict (e1 e2 : ConcEvent) : Bool :=
   e1.loc == e2.loc
-    && ((e1.kind == .write || e1.kind == .atomic)
-        || (e2.kind == .write || e2.kind == .atomic))
+    && (e1.kind == .write || e2.kind == .write)
 
 /-- The race predicate on log positions: conflicting accesses of different
 agents, unordered in both directions under the profile's ordering rules. -/
@@ -355,14 +356,14 @@ theorem concLogMsg_raceFree (p : ConcModelProfile) :
 unordered conflicting cross-agent pairs of the fragment: the same
 flag-publication log is race-free under acquire-release — the atomic
 read-from edge orders the data write before the data read — while under
-relaxed the unordered conflicting pairs (0,3) and (1,2) are both flagged. -/
+relaxed the unordered conflicting non-atomic pair (0,3) is flagged and the
+atomic pair (1,2) is not, because two atomic accesses alone do not
+conflict (spec 8.1). -/
 theorem concLogFlag_profiles :
     concCheckRaces concLogFlag concProfileAcquireRelease = .provenRaceFree
       ∧ concCheckRaces concLogFlag concProfileRelaxed = .dataRaceConfirmed
           [ { posA := 0, posB := 3, eventA := concEv .write 0 0 7 0
-            , eventB := concEv .read 1 0 7 3 }
-          , { posA := 1, posB := 2, eventA := concEv .atomic 0 1 1 1
-            , eventB := concEv .atomic 1 1 1 2 } ] :=
+            , eventB := concEv .read 1 0 7 3 } ] :=
   ⟨rfl, rfl⟩
 
 /-- Race detection is deterministic: a log under a profile has a unique

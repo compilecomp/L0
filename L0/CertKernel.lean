@@ -363,14 +363,15 @@ structure TcbComponent where
 deriving DecidableEq, Repr
 
 /-- The module names of this repository: the completeness reference of the
-TCB inventory (the 37 modules imported by L0.lean plus the smoke module). -/
+TCB inventory (the 44 modules of the L0 tree, all imported by L0.lean). -/
 def repoModules : List String :=
   [ "Basic", "TypeCheck", "Cert", "Diag", "Axiom", "Env", "Parser", "Rules"
   , "Kernel", "Stdlib", "Tests", "Soundness", "HigherOrder", "Search"
   , "Report", "Generate", "LST", "LSTSem", "Algebra", "Expr", "CoreCalc"
   , "Complexity", "Machine", "ISA", "Memory", "Runtime", "Verify", "Explore"
   , "SmT", "CertKernel", "SemModel", "Adapters", "ProgSem", "Coverage"
-  , "StateMem", "Concurrency", "Distributed", "Smoke" ]
+  , "StateMem", "Concurrency", "Distributed", "Liveness", "LivenessCheck"
+  , "Protocol", "Security", "Privacy", "Reliability", "Smoke" ]
 
 /-- The TCB inventory of this repository (design.md L0-FOUNDATION-020 §16,
 §9.2-9.3): each record declares its trust class and the modules it covers;
@@ -417,7 +418,9 @@ def tcbInventory : List TcbComponent :=
     , spec := "design.md 006, 009-011"
     , assumptions := "Lean-kernel-checked definitions and theorems"
     , modules := [ "Machine", "ISA", "Memory", "Runtime", "StateMem", "ProgSem"
-                 , "SemModel", "Concurrency", "Distributed", "Complexity" ] }
+                 , "SemModel", "Concurrency", "Distributed", "Complexity"
+                 , "Liveness", "LivenessCheck", "Protocol", "Security"
+                 , "Privacy", "Reliability" ] }
   , { id := "soundness-audit", version := "0.1"
     , purpose := "soundness obligations and lifting arguments", cls := .verified
     , spec := "design.md 020 8"

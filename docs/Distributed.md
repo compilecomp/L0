@@ -31,6 +31,8 @@ The distributed-systems model (design.md L0-FOUNDATION-030): nodes with roles an
 5. Majority quorums of a three-node system pairwise intersect (`quorum_majorities_intersect`).
 6. The linearizability checker is deterministic (`linCheck_deterministic`); the candidate [0,1,2] linearizes the demonstration history while the real-time-violating candidate [1,0,2] is rejected (example-checked).
 7. Delivery is at-most-once: re-delivering an already delivered identity returns an explicit fault.
+8. Causal delivery forbids observing an effect before its observed cause at a node; a causally-preceding message sent to a different node is not observable at this node and does not block it.
+9. Eventual-consistency evidence requires every sent message delivered to its destination before convergence is credited.
 
 ## Integration Points
 
@@ -42,3 +44,5 @@ Depends on: L0.Basic. Depended on by: root module.
 - Real-time instants are abstract natural numbers; no physical clock or latency model is assumed (030-I3).
 - A send without a logged delivery is classified as an omission unless an explicit in-flight bound distinguishes it; the classifier is event-level.
 - Byzantine behavior is classified at the event level (deliveries without sends); arbitrary-state Byzantine models are not represented.
+- The verdict layer implements eight of the spec 20 status table entries; agreement, consensus safety and liveness, serializability, crash safety, partition behavior, message integrity, and the violation/recovery/conditional statuses are not modeled.
+- Crash-recovery with volatile and persistent state (spec 6.2) is not modeled; the crash transition is crash-stop. The profile registry carries the core fields of spec 7.8 (model, history model, requirement flags); version, operation semantics, and the detailed requirement sets are future work.

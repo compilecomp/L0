@@ -45,7 +45,7 @@ Domain constraints: `PremDerivedE` and `EnvDeriv` are mutually defined Prop-valu
 
 ## Algorithm
 
-This module carries definitions and proofs; no runtime algorithm is introduced. The proof architecture is: (1) `PremDerivedE` mirrors `Rules.PremDerived` constructor for constructor with `EnvDeriv` premises; (2) `ofPremDerived` lifts the pure calculus level pointwise; (3) `apply_sound_env` transfers derivability through a successful rule application by the `ofRule` rule; (4) the certificate-level composition of design.md 8.4 proceeds by induction over the kernel's step walk, using `apply_sound_env` per step with the walk-recorded premises.
+This module carries definitions and proofs; no runtime algorithm is introduced, so there is no runtime cost to state beyond the kernel elaboration of the proofs themselves (each induction is O(certificate steps) and each determinism proof is O(1) congruence closure). The proof architecture is: (1) `PremDerivedE` mirrors `Rules.PremDerived` constructor for constructor with `EnvDeriv` premises; (2) `ofPremDerived` lifts the pure calculus level pointwise; (3) `apply_sound_env` transfers derivability through a successful rule application by the `ofRule` rule; (4) the certificate-level composition of design.md 8.4 proceeds by induction over the kernel's step walk, using `apply_sound_env` per step with the walk-recorded premises.
 
 ## Invariants
 

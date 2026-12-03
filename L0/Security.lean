@@ -190,7 +190,9 @@ syntactically valid value is not automatically trusted (spec 10.3). -/
 def SecTaint.elevate (t : SecTaint) (contract : String) (evidence : Bool) :
     Option SecTaint :=
   if evidence then
-    some { origin := t.origin, integrity := .validated,
+    some { origin := t.origin,
+           integrity := if SecIntegrity.rank t.integrity < SecIntegrity.rank .validated
+             then .validated else t.integrity,
            transformations := t.transformations ++ ["validated:" ++ contract],
            trustEvidence := true }
   else if t.trustEvidence then some t
@@ -383,6 +385,7 @@ structure FlowEdge where
   src : SecLabel
   dst : SecLabel
   kind : FlowKind
+  sinkIntegrity : SecIntegrity
   justification : Option SecDeclass
 deriving DecidableEq, Repr
 
@@ -392,6 +395,7 @@ inductive FlowVerdict where
   | unauthenticated
   | readUp
   | writeDown
+  | writeUnauthorized
   | badDeclass (why : String)
 deriving DecidableEq, Repr
 
@@ -401,18 +405,23 @@ def FlowVerdict.isOk : FlowVerdict → Bool
   | .unauthenticated => false
   | .readUp => false
   | .writeDown => false
+  | .writeUnauthorized => false
   | .badDeclass _ => false
 
-/-- Check one flow edge for actor `p`: a read must not read up (the
-source must sit at or below the actor's clearance); a write must not
-write down (the sink must sit at or above the information's label); a
-declassification may only pass through the principled gate (spec 6.1,
-8.4). -/
+/-- Check one flow edge for actor `p` (complete mediation, spec 5.3,
+5.5): a read must not read up (the source must sit at or below the
+actor's clearance); a write must not write down (the sink must sit at or
+above the information's label) and the sink's integrity must be
+dominated by the actor's integrity authority; a declassification may
+only pass through the principled gate (spec 6.1, 8.4). -/
 def FlowEdge.check (p : SecPrincipal) (e : FlowEdge) : FlowVerdict :=
   if !p.authenticated then .unauthenticated
   else match e.kind with
     | .read => if e.src.leq p.clearance then .ok else .readUp
-    | .write => if e.src.leq e.dst then .ok else .writeDown
+    | .write =>
+        if !e.src.leq e.dst then .writeDown
+        else if e.sinkIntegrity.rank <= p.integrityAuthority.rank then .ok
+        else .writeUnauthorized
     | .declass =>
       match declassifyGate e.justification e.src e.dst with
       | .released _ => .ok
@@ -448,7 +457,7 @@ theorem flowCheck_rejectsReadUp :
                    clearance := secPublic, integrityAuthority := .untrusted,
                    canDeclassify := false },
         edges := [{ src := secSecret, dst := secPublic, kind := .read,
-                    justification := none }] }
+                    sinkIntegrity := .untrusted, justification := none }] }
       = .readUp := rfl
 
 /-- A compliant flow fragment: a public write into a public sink
@@ -461,11 +470,11 @@ def compliantFragment : FlowGraph :=
                canDeclassify := false },
     edges :=
       [ { src := secPublic, dst := secPublic, kind := .write,
-          justification := none },
+          sinkIntegrity := .trusted, justification := none },
         { src := secPublic, dst := secPublic, kind := .read,
-          justification := none },
+          sinkIntegrity := .untrusted, justification := none },
         { src := secSecret, dst := secPublic, kind := .declass,
-          justification := some
+          sinkIntegrity := .untrusted, justification := some
             { reason := "release-summary", condition := true,
               authority := { ident := "owner", authenticated := true,
                              clearance := secSecret, integrityAuthority := .trusted,

@@ -87,7 +87,7 @@ The fixture certificate `fxT1Cert` is the minimal certificate that `Kernel.Check
   * `L0.Env`: `Env.depGraph`, `Env.reachable`, `Env.findCycle`, `Env.validate`, `Env.undeclaredDeps`, `Env.axiomChecks`, `Env.incompleteDeps`.
   * `L0.Parser`: `Parser.parse`, `Parser.Program`, `Parser.identityExample`.
   * `L0.Kernel`: `Kernel`, `Verdict`, `Kernel.Check`, `Kernel.checkDiagnostics`, `Kernel.holesOk`.
-* Depended on by: `Main` (the `--self-test` mode consumes `Tests.run` and the exit code contract); verification harnesses of the form `import L0.Tests` plus `#eval Tests.summary`. The module currently builds as the module target `lake build L0.Tests`; `L0.lean` does not import it yet, so the `l0` executable links it once `Main` gains the `--self-test` mode.
+* Depended on by: `Main` (the `--self-test` mode consumes `Tests.run` and the exit code contract); verification harnesses of the form `import L0.Tests` plus `#eval Tests.summary`. The module is imported by `L0.lean`, so `lake build` elaborates it, and the `l0` executable links it; `Main` dispatches the `--self-test` flag to `Tests.run` and returns the standards.md 50.1 exit code.
 
 ## Known Limitations
 

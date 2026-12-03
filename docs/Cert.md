@@ -80,7 +80,7 @@ Depends on: `L0.Basic`
 
 Depended on by:
 - `L0.Kernel`: calls `Cert.validateStructure : Cert -> List Diagnostic` as step 1 of `CHECK_CERTIFICATE` (design.md 8.2) and uses `Cert.findStep : Cert -> String -> Option Step` and `Cert.conclOf : Cert -> String -> Option Term` during step checking (design.md 8.2 step 7).
-- `L0.Parser`: constructs the `Cert` values consumed by this module; `Cert.stepsById : Cert -> List (String x Step)` is the canonical step enumeration for downstream passes.
+- `L0.Parser`: parses the `Cert` values (the `Cert` and `Step` types themselves are declared in `L0.Basic` and validated here); `Cert.stepsById : Cert -> List (String x Step)` is the canonical step enumeration for downstream passes.
 - The CLI and the declaration validator: use `Cert.summary : Cert -> String`, `Cert.holeFree : Cert -> Bool`, and `Cert.unresolvedHoles : Cert -> List SorryInfo` for reporting and proof-status propagation (design.md 7.4).
 
 ## Known Limitations
